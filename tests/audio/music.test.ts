@@ -132,6 +132,49 @@ describe('music scheduler', () => {
     expect(a.counts.resume).toBe(r2);
   });
 
+  it('disconnects each note (oscillator and its gain) when it ends, so live nodes stay bounded', () => {
+    const a = fakeAudio();
+    const m = createMusic(a.factory);
+    m.unlock();
+    const live = () => a.oscs.filter((o) => o.connected).length + a.gains.slice(1).filter((g) => g.connected).length;
+    let peak = 0;
+    for (let i = 0; i < 120; i++) { // 60 s: more than one full loop (16 bars)
+      vi.advanceTimersByTime(500);
+      a.endFinished();
+      peak = Math.max(peak, live());
+    }
+    expect(a.oscs.length).toBeGreaterThan(150);
+    const now = a.ctx.currentTime;
+    for (const o of a.oscs.filter((x) => x.stopAt <= now)) expect(o.connected).toBe(false);
+    for (const g of a.gains.slice(1)) {
+      const o = a.oscs[a.gains.indexOf(g) - 1];
+      if (o && o.stopAt <= now) expect(g.connected).toBe(false);
+    }
+    expect(peak).toBeLessThan(40); // only the notes still sounding (bells ring up to 2 s)
+    expect(a.gains[0].connected).toBe(true); // the master stays
+  });
+
+  it('after a long gap without ticks it skips ahead instead of playing a burst of past notes', () => {
+    const a = fakeAudio();
+    const m = createMusic(a.factory);
+    m.unlock();
+    vi.advanceTimersByTime(500);
+    const n = a.oscs.length;
+    vi.setSystemTime(Date.now() + 5000); // the clock runs on, the throttled timer does not fire
+    const now = a.ctx.currentTime;
+    vi.advanceTimersByTime(25); // one tick
+    const fresh = a.oscs.slice(n);
+    expect(fresh.length).toBeGreaterThan(0);
+    for (const o of fresh) {
+      expect(o.startAt).toBeGreaterThanOrEqual(now);
+      expect(o.startAt).toBeLessThan(now + 0.2 + 0.03);
+    }
+    // one lookahead window holds at most one eighth-note step: melody (+bell partial), bass, harmony
+    const starts = new Set(fresh.map((o) => o.startAt.toFixed(4)));
+    expect(starts.size).toBe(1);
+    expect(fresh.length).toBeLessThanOrEqual(4);
+  });
+
   it('survives a browser without Web Audio', () => {
     const m = createMusic(() => { throw new Error('no audio'); });
     expect(() => { m.unlock(); m.setEnabled(false); m.setEnabled(true); m.pause(); m.resume(); m.setSeason('autumn'); }).not.toThrow();

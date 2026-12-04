@@ -155,6 +155,8 @@ export function createMusic(ctxFactory: () => AudioContext = defaultContext): Mu
       end = t + d;
       p.linearRampToValueAtTime(0, end);
     }
+    // free the per-note nodes explicitly: Safari's GC of finished Web Audio nodes is unreliable in long sessions
+    osc.onended = () => { osc.disconnect(); g.disconnect(); };
     osc.start(t);
     osc.stop(end + 0.02);
   }
