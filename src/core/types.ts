@@ -1,14 +1,21 @@
-export type CropId = 'wheat' | 'carrot' | 'corn' | 'pumpkin';
-export type ProductId = 'egg' | 'milk';
+export type CropId = 'wheat' | 'carrot' | 'corn' | 'pumpkin' | 'potato' | 'sunflower' | 'strawberry';
+export type ProductId = 'egg' | 'milk' | 'wool' | 'flour' | 'cheese';
 export type ItemId = CropId | ProductId;
-export type SpeciesId = 'chicken' | 'cow' | 'horse';
-export type BreedId = 'pony' | 'arabian' | 'friesian';
-export type BuildingKind = 'coop' | 'barn' | 'stable';
+export type SpeciesId = 'chicken' | 'cow' | 'horse' | 'sheep';
+export type BreedId = 'pony' | 'arabian' | 'friesian' | 'haflinger' | 'appaloosa';
+export type BuildingKind = 'coop' | 'barn' | 'stable' | 'pen' | 'mill' | 'dairy';
+export type ProcessorKind = 'mill' | 'dairy';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type WeatherKind = 'sun' | 'rain' | 'heat' | 'snow';
 
 export interface Field { id: string; x: number; y: number; crop: CropId | null; growthMs: number; watered: boolean; }
-export interface Building { id: string; kind: BuildingKind; x: number; y: number; upgraded: boolean; trough: number; } // trough = feed points; occupies 2x2 from (x,y)
+/** Processor (mill/dairy) state: input portions waiting, progress of the current portion, finished products held. */
+export interface ProcState { queued: number; progressMs: number; ready: number }
+export interface Building {
+  id: string; kind: BuildingKind; x: number; y: number; upgraded: boolean; trough: number; // trough = feed points; occupies 2x2 from (x,y)
+  proc?: ProcState;         // mill/dairy only (required there)
+}
+export interface Order { id: string; items: Partial<Record<ItemId, number>>; coins: number; xp: number }
 export interface Animal {
   id: string; species: SpeciesId; breed: BreedId | null; buildingId: string;
   youngMsLeft: number;      // >0 = young, does not produce
@@ -19,7 +26,7 @@ export interface Animal {
   bornOnFarm: boolean;
 }
 export interface GameState {
-  version: 1; timeMs: number; coins: number; xp: number; level: number;
+  version: 2; timeMs: number; coins: number; xp: number; level: number;
   storage: Record<ItemId, number>;
   freeSeeds: Record<CropId, number>;
   parcels: boolean[];                 // 16 parcels 4x4, index = py*4+px
@@ -30,6 +37,9 @@ export interface GameState {
   nextId: number;
   safetyNetAtMs: number;              // next check
   lastSeason: Season;                 // for seasonChanged event
+  hasHarvester: boolean;
+  orders: Order[];
+  ordersAtMs: number;                 // next refill of the order board
 }
 export type Reason = 'no-money' | 'locked' | 'out-of-season' | 'occupied' | 'not-ready' | 'full'
   | 'invalid' | 'sick' | 'young' | 'no-item';

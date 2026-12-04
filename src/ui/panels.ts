@@ -25,7 +25,9 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
     const s = controller.state;
     const b = s.buildings.find((v) => v.id === buildingId);
     const animals = s.animals.filter((a) => a.buildingId === buildingId).map((a) => [a.id, animalStatus(a), a.breed]);
-    return JSON.stringify([feeding, b, animals, s.storage, s.level, s.coins >= UPGRADE.cost[b0.kind], s.ownedBreeds]);
+    // v2: Task 6/7 (mill/dairy have no upgrade cost; processor panel replaces this for them)
+    const upCost = UPGRADE.cost[b0.kind] ?? Infinity;
+    return JSON.stringify([feeding, b, animals, s.storage, s.level, s.coins >= upCost, s.ownedBreeds]);
   };
   const view = live((fn) => controller.subscribe(fn), key, m.body, (into) => {
     const s = controller.state;
@@ -55,7 +57,7 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
 
     if (!b.upgraded) {
       into.append(btn({
-        icon: 'icon-upgrade', label: T.upgrade, cls: 'wide-btn', sub: price(UPGRADE.cost[b.kind]),
+        icon: 'icon-upgrade', label: T.upgrade, cls: 'wide-btn', sub: price(UPGRADE.cost[b.kind] ?? 0), // v2: Task 6/7
         lockedAt: s.level < UPGRADE.level ? UPGRADE.level : undefined,
         onTap: () => { if (report(controller.act(upgradeBuilding, b.id), UPGRADE.level)) showToast(T.bought, 'good'); },
       }));
@@ -64,7 +66,10 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
   m.onClose(view.stop);
 }
 
-const SPECIES_ICON: Record<Building['kind'], string> = { coop: 'chicken', barn: 'cow', stable: 'horse-pony' };
+const SPECIES_ICON: Record<Building['kind'], string> = {
+  coop: 'chicken', barn: 'cow', stable: 'horse-pony',
+  pen: 'chicken', mill: 'chicken', dairy: 'chicken', // v2: Task 6/7 (placeholder textures)
+};
 
 function feedChooser(controller: GameController, b: Building): HTMLElement {
   const s = controller.state;

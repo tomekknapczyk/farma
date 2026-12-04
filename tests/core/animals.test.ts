@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deserialize, serialize } from '../../src/core/save';
 import {
   animalStatus, buildBuilding, buyAnimal, callVet, capacity, collectProduct, fillTrough, giveTreat, troughCap,
   updateAnimals, upgradeBuilding,
@@ -44,6 +45,17 @@ describe('buildings', () => {
   it('upgrade locked below level 9', () => {
     const { s, id } = coopState(0);
     expectUnchanged(s, () => upgradeBuilding(s, ctx(), id), 'locked');
+  });  it('a mill is built with an empty proc (saves stay valid) and cannot be upgraded', () => {
+    const s = newTestState({ level: 12, coins: 1000, parcels: new Array(16).fill(true) });
+    expect(buildBuilding(s, ctx(), 'mill', 0, 0)).toEqual({ ok: true });
+    expect(s.buildings[0].proc).toEqual({ queued: 0, progressMs: 0, ready: 0 });
+    expect(deserialize(serialize(s))).not.toBeNull();
+    expectUnchanged(s, () => upgradeBuilding(s, ctx(), s.buildings[0].id), 'invalid');
+  });
+  it('a pen has no proc', () => {
+    const s = newTestState({ level: 11, coins: 1000, parcels: new Array(16).fill(true) });
+    expect(buildBuilding(s, ctx(), 'pen', 0, 0)).toEqual({ ok: true });
+    expect(s.buildings[0].proc).toBeUndefined();
   });
 });
 

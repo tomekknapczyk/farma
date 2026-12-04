@@ -178,6 +178,53 @@ describe('GameController', () => {
   });
 });
 
+describe('GameController: read-only (save from a newer game version)', () => {
+  beforeEach(() => setVisibility('visible'));
+  const newer = JSON.stringify({ ...createInitialState(1), version: 3, coins: 555 });
+  const roStore = () => fakeStore({ [SAVE_KEY]: newer });
+
+  it('starts read-only on a fresh farm and never writes', async () => {
+    const st = roStore();
+    const c = new GameController(st, opts());
+    expect(c.readOnly).toBe(true);
+    expect(c.state.coins).toBe(createInitialState(1).coins);
+    expect(c.act(() => ({ ok: true })).ok).toBe(true);
+    for (let i = 0; i < 6; i++) c.step(1000); // past the 5 s autosave
+    setVisibility('hidden');
+    window.dispatchEvent(new Event('pagehide'));
+    setVisibility('visible');
+    c.reset(1);
+    c.recoverFromCorrupt();
+    expect(await c.importSave(file(serialize(createInitialState(2))))).toBe(true);
+    expect(st.setItem).not.toHaveBeenCalled();
+    expect(st.data[SAVE_KEY]).toBe(newer);
+    expect(st.data[CORRUPT_KEY]).toBeUndefined();
+    c.dispose();
+  });
+
+  it('a normal save is not read-only', () => {
+    const c = new GameController(fakeStore(), opts());
+    expect(c.readOnly).toBe(false);
+    c.dispose();
+  });
+
+  it('importSave migrates a v1 file', async () => {
+    const st = fakeStore();
+    const c = new GameController(st, opts());
+    const v1 = JSON.parse(serialize(createInitialState(1)));
+    v1.version = 1; v1.coins = 66;
+    delete v1.hasHarvester; delete v1.orders; delete v1.ordersAtMs;
+    for (const k of ['potato', 'sunflower', 'strawberry', 'wool', 'flour', 'cheese']) delete v1.storage[k];
+    for (const k of ['potato', 'sunflower', 'strawberry']) delete v1.freeSeeds[k];
+    expect(await c.importSave(file(JSON.stringify(v1)))).toBe(true);
+    expect(c.state.version).toBe(2);
+    expect(c.state.coins).toBe(66);
+    expect(c.state.storage.wool).toBe(0);
+    expect(JSON.parse(st.data[SAVE_KEY]).version).toBe(2);
+    c.dispose();
+  });
+});
+
 describe('GameController.exportSave', () => {
   let click: ReturnType<typeof vi.fn>;
   let revoke: ReturnType<typeof vi.fn>;
@@ -220,7 +267,7 @@ describe('GameController.exportSave', () => {
     const arg = nav.share.mock.calls[0][0] as { files: File[]; title: string };
     expect(arg.title).toBe('Farma');
     expect(arg.files[0].name).toMatch(/^farma-kopia-\d{4}-\d{2}-\d{2}\.json$/);
-    expect(JSON.parse(await arg.files[0].text()).version).toBe(1);
+    expect(JSON.parse(await arg.files[0].text()).version).toBe(2);
     expect(click).not.toHaveBeenCalled();
     c.dispose();
   });

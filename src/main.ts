@@ -43,6 +43,7 @@ function mountUi(scene: FarmScene): void {
   mountNotifications(scene, controller);
   mountLevelUp(scene);
   if (!persistent) showToast(T.noSave, 'error'); // progress lives only until the page closes
+  if (controller.readOnly) showToast(T.updateGame, 'error'); // save is from a newer version: nothing is written
   if (params.debug) (window as unknown as { __farma: unknown }).__farma = { controller, scene, game };
 }
 game.scene.add('farm', FarmScene, true, { controller, onReady: mountUi });

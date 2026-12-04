@@ -3,10 +3,21 @@ import type { BreedId, BuildingKind, CropId, ItemId, Reason, SpeciesId } from '.
 
 const ITEM: Record<ItemId, string> = {
   wheat: 'Pszenica', carrot: 'Marchew', corn: 'Kukurydza', pumpkin: 'Dynia', egg: 'Jajko', milk: 'Mleko',
+  // v2: Task 6/7 (names to review with the v2 UI)
+  potato: 'Ziemniaki', sunflower: 'Słonecznik', strawberry: 'Truskawki', wool: 'Wełna', flour: 'Mąka', cheese: 'Ser',
 };
-const SPECIES: Record<SpeciesId, string> = { chicken: 'Kura', cow: 'Krowa', horse: 'Koń' };
-const BREED: Record<BreedId, string> = { pony: 'Kuc', arabian: 'Arab', friesian: 'Fryz' };
-const BUILDING: Record<BuildingKind, string> = { coop: 'Kurnik', barn: 'Obórka', stable: 'Stajnia' };
+const SPECIES: Record<SpeciesId, string> = {
+  chicken: 'Kura', cow: 'Krowa', horse: 'Koń',
+  sheep: 'Owca', // v2: Task 6/7
+};
+const BREED: Record<BreedId, string> = {
+  pony: 'Kuc', arabian: 'Arab', friesian: 'Fryz',
+  haflinger: 'Haflinger', appaloosa: 'Appaloosa', // v2: Task 6/7
+};
+const BUILDING: Record<BuildingKind, string> = {
+  coop: 'Kurnik', barn: 'Obórka', stable: 'Stajnia',
+  pen: 'Owczarnia', mill: 'Młyn', dairy: 'Mleczarnia', // v2: Task 6/7
+};
 
 const REASON: Record<Exclude<Reason, 'locked'>, string> = {
   'no-money': 'Za mało monet',
@@ -76,6 +87,7 @@ export const T = {
   placeAgain: 'Stuknij znowu',
   placeOk: 'Postaw',
   noSave: 'Brak zapisu',
+  updateGame: 'Zaktualizuj grę',
 
   locked: (level: number) => `Od poziomu ${level}`,
   needFirst: (what: string) => `Najpierw: ${what}`,

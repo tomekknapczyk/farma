@@ -18,6 +18,8 @@ export type ExportResult = 'shared' | 'downloaded' | 'cancelled' | 'failed';
 export class GameController {
   state: GameState;
   ctx: Ctx;
+  /** The stored save is from a newer game version: nothing is ever written (not even by new game or import). */
+  readonly readOnly: boolean;
   /** Bumped whenever the whole state is swapped (import, new game): ids are reused across states. */
   generation = 0;
   private subs = new Set<() => void>();
@@ -44,7 +46,9 @@ export class GameController {
     let raw: string | null = null;
     try { raw = store.getItem(SAVE_KEY); } catch { /* treated as fresh */ }
     const hadValidSave = raw !== null && deserialize(raw) !== null;
-    this.state = loadGame(store, opts.seed);
+    const loaded = loadGame(store, opts.seed);
+    this.state = loaded.state;
+    this.readOnly = loaded.readOnly;
     // Deterministic for a given seed (?seed=N); the caller picks a random seed when none is given.
     this.ctx = { rng: createRng(opts.seed), events: [] };
     if (opts.debug && !hadValidSave) this.state.coins += 1000;
@@ -88,6 +92,7 @@ export class GameController {
 
   save(): void {
     this.sinceSave = 0;
+    if (this.readOnly) return;
     saveGame(this.store, this.state);
   }
 
@@ -153,6 +158,7 @@ export class GameController {
    * under CORRUPT_KEY (for recovery by hand) and start a fresh game, so the game and menu still work.
    */
   recoverFromCorrupt(): void {
+    if (this.readOnly) { this.reset(this.opts.seed); return; } // the stored save belongs to a newer version
     let raw: string | null = null;
     try { raw = this.store.getItem(SAVE_KEY); } catch { /* unreadable */ }
     try { this.store.setItem(CORRUPT_KEY, raw ?? serialize(this.state)); } catch { /* quota */ }

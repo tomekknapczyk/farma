@@ -138,7 +138,7 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
       const n = s.animals.filter((a) => a.buildingId === b.id).length;
       row.append(btn({
         icon: `bld-${b.kind}`, cls: 'wide-icon',
-        sub: c.kind === 'upgrade' ? price(UPGRADE.cost[b.kind]) : `${n}/${capacity(b)}`,
+        sub: c.kind === 'upgrade' ? price(UPGRADE.cost[b.kind] ?? 0) : `${n}/${capacity(b)}`, // v2: Task 6/7
         onTap: () => buyIn(c, b),
       }));
     }

@@ -1,4 +1,4 @@
-import type { BreedId, BuildingKind, CropId, ProductId, Season, SpeciesId, WeatherKind } from './types';
+import type { BreedId, BuildingKind, CropId, ItemId, ProcessorKind, ProductId, Season, SpeciesId, WeatherKind } from './types';
 
 export const MAP_SIZE = 16;
 export const PARCEL_SIZE = 4;
@@ -16,6 +16,10 @@ export const CROPS: Record<CropId, CropDef> = {
   carrot: { level: 3, seasons: ['spring', 'summer', 'autumn'], growMs: 90000, seed: 8, yield: 6, price: 6, feed: 1, xp: 3 },
   corn: { level: 4, seasons: ['summer'], growMs: 150000, seed: 15, yield: 8, price: 9, feed: 2, xp: 4 },
   pumpkin: { level: 6, seasons: ['summer', 'autumn'], growMs: 240000, seed: 25, yield: 2, price: 60, feed: 0, xp: 6 },
+  // v2 (spec 4.1)
+  potato: { level: 11, seasons: ['spring', 'summer', 'autumn'], growMs: 120000, seed: 12, yield: 6, price: 10, feed: 1, xp: 4 },
+  sunflower: { level: 13, seasons: ['summer'], growMs: 180000, seed: 20, yield: 4, price: 25, feed: 0, xp: 5 },
+  strawberry: { level: 15, seasons: ['spring', 'summer'], growMs: 150000, seed: 30, yield: 5, price: 30, feed: 0, xp: 6 },
 };
 export const LOW_YIELD_FACTOR = 0.4; // yield = max(1, round(yield * 0.4))
 
@@ -24,6 +28,10 @@ export interface ProductDef { price: number; xp: number; }
 export const PRODUCTS: Record<ProductId, ProductDef> = {
   egg: { price: 8, xp: 2 },
   milk: { price: 25, xp: 4 },
+  // v2 (spec 4.2, 4.3)
+  wool: { price: 40, xp: 4 },
+  flour: { price: 20, xp: 3 },
+  cheese: { price: 70, xp: 5 },
 };
 
 export interface SpeciesDef {
@@ -34,6 +42,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   chicken: { level: 2, cost: 40, building: 'coop', needFeed: 1, cycleMs: 90000, product: 'egg', youngMs: 120000, vet: 15 },
   cow: { level: 3, cost: 150, building: 'barn', needFeed: 2, cycleMs: 150000, product: 'milk', youngMs: 180000, vet: 40 },
   horse: { level: 5, cost: null, building: 'stable', needFeed: 2, cycleMs: 120000, product: null, youngMs: 300000, vet: 60 },
+  sheep: { level: 11, cost: 120, building: 'pen', needFeed: 2, cycleMs: 180000, product: 'wool', youngMs: 180000, vet: 30 },
 };
 
 export interface BreedDef { level: number; cost: number; sale: number; }
@@ -41,6 +50,8 @@ export const BREEDS: Record<BreedId, BreedDef> = {
   pony: { level: 5, cost: 300, sale: 250 },
   arabian: { level: 8, cost: 600, sale: 500 },
   friesian: { level: 10, cost: 1000, sale: 800 },
+  haflinger: { level: 14, cost: 1500, sale: 1200 },
+  appaloosa: { level: 14, cost: 2000, sale: 1600 },
 };
 
 export interface BuildingDef { level: number; cost: number; cap: number; capUp: number; feeds: CropId[]; }
@@ -48,10 +59,22 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   coop: { level: 2, cost: 60, cap: 4, capUp: 8, feeds: ['wheat'] },
   barn: { level: 3, cost: 200, cap: 3, capUp: 6, feeds: ['wheat', 'corn'] },
   stable: { level: 5, cost: 400, cap: 3, capUp: 6, feeds: ['carrot', 'corn'] },
+  pen: { level: 11, cost: 250, cap: 4, capUp: 8, feeds: ['wheat', 'potato'] },
+  // processors: no animals, no trough (spec 4.3)
+  mill: { level: 12, cost: 800, cap: 0, capUp: 0, feeds: [] },
+  dairy: { level: 13, cost: 1200, cap: 0, capUp: 0, feeds: [] },
 };
-export const UPGRADE: { level: number; cost: Record<BuildingKind, number> } = {
+/** Processors (mill, dairy) cannot be upgraded, so they have no cost entry. */
+export const UPGRADE: { level: number; cost: Partial<Record<BuildingKind, number>> } = {
   level: 9,
-  cost: { coop: 150, barn: 300, stable: 500 },
+  cost: { coop: 150, barn: 300, stable: 500, pen: 350 },
+};
+
+export interface ProcessorDef { input: ItemId; inputQty: number; output: ProductId; ms: number; queueCap: 5; readyCap: 10 }
+/** One portion = inputQty of input -> 1 output after ms. Queue holds queueCap portions; finished wait up to readyCap. */
+export const PROCESSORS: Record<ProcessorKind, ProcessorDef> = {
+  mill: { input: 'wheat', inputQty: 3, output: 'flour', ms: 60000, queueCap: 5, readyCap: 10 },
+  dairy: { input: 'milk', inputQty: 2, output: 'cheese', ms: 90000, queueCap: 5, readyCap: 10 },
 };
 export const TROUGH_CAP = 10;
 export const TROUGH_CAP_UP = 20;
@@ -69,17 +92,24 @@ export function parcelCost(bought: number): number {
 }
 
 export const TRACTOR = { level: 7, cost: 500, rowLength: 4 };
+/** Harvests every ready field in a size x size square around the tapped tile (spec 4.5). */
+export const HARVESTER = { level: 14, cost: 2500, size: 3 };
+/** Order board (spec 4.6): reward = rewardFactor x sale value in coins, xp = sum of item xp (at least minXp). */
+export const ORDERS = { level: 15, slots: 3, refillMs: 120000, rewardFactor: 1.5, minXp: 10 };
 
 // harvest/collect XP live in CROPS[crop].xp / PRODUCTS[product].xp
 export const XP = { feed: 1, plant: 1, treat: 1, sellHorse: 10, buy: 5 };
-export const MAX_LEVEL = 10;
+export const MAX_LEVEL = 15;
+/** Scales the steps from level 10 up (spec 4.7); levels 1-9 never change. Tuned by scripts/sim.ts (Task 5). */
+export const XP_SCALE_ABOVE_10 = 1;
 // retuned by scripts/sim.ts after the playtest (2026-11-15; tap-limited bot, 40 taps/min). Shape changed from
 // 500 * 1.45^(l-1) to 150 * l^1.8: small first step (level 2 in ~5 min), flatter later steps because the XP rate is
 // tap-capped (~60 xp/min). Tune 3 (2026-11-15): harvest/collect XP now scales with value (CROPS/PRODUCTS .xp), so
 // the same curve is ~13% faster at the top: bot lvl2 ~6 min, lvl3 ~15, lvl6 ~98, lvl10 ~556. A gentler exponent
 // (1.75 / 1.7) would drop lvl6 below 95 and lvl10 below 480, so the curve is unchanged.
 export function xpToNext(level: number): number {
-  return Math.round(150 * Math.pow(level, 1.8));
+  if (level <= 9) return Math.round(150 * Math.pow(level, 1.8)); // v1 curve: thresholds 1-10 must stay identical
+  return Math.round(150 * Math.pow(level, 1.8) * XP_SCALE_ABOVE_10);
 }
 
 export const SEASON_MS = 3600000;

@@ -1,5 +1,5 @@
 import {
-  BIRTH_CHANCE, BIRTH_CHANCE_TREAT, BUILDINGS, CROPS, PRODUCTS, SICK_CHANCE, SPECIES, TREAT_SPEED, TROUGH_CAP, TROUGH_CAP_UP,
+  BIRTH_CHANCE, BIRTH_CHANCE_TREAT, BUILDINGS, CROPS, PROCESSORS, PRODUCTS, SICK_CHANCE, SPECIES, TREAT_SPEED, TROUGH_CAP, TROUGH_CAP_UP,
   UPGRADE, XP,
 } from './config';
 import { addXp, isUnlocked, spend } from './economy';
@@ -23,16 +23,19 @@ export function buildBuilding(s: GameState, ctx: Ctx, kind: BuildingKind, x: num
   if (!isUnlocked(s, { building: kind })) return { ok: false, reason: 'locked' };
   if (!canPlace(s, x, y, 2, 2)) return { ok: false, reason: 'occupied' };
   if (!spend(s, d.cost)) return { ok: false, reason: 'no-money' };
-  s.buildings.push({ id: newId(s, 'b'), kind, x, y, upgraded: false, trough: 0 });
+  const b: Building = { id: newId(s, 'b'), kind, x, y, upgraded: false, trough: 0 };
+  if (kind in PROCESSORS) b.proc = { queued: 0, progressMs: 0, ready: 0 }; // required on mill/dairy (save validation)
+  s.buildings.push(b);
   addXp(s, ctx, XP.buy);
   return { ok: true };
 }
 
 export function upgradeBuilding(s: GameState, ctx: Ctx, buildingId: string): ActionResult {
   const b = s.buildings.find((v) => v.id === buildingId);
-  if (!b || b.upgraded) return { ok: false, reason: 'invalid' };
+  const cost = b ? UPGRADE.cost[b.kind] : undefined;
+  if (!b || b.upgraded || cost === undefined) return { ok: false, reason: 'invalid' }; // mill/dairy: no upgrade
   if (!isUnlocked(s, 'upgrade')) return { ok: false, reason: 'locked' };
-  if (!spend(s, UPGRADE.cost[b.kind])) return { ok: false, reason: 'no-money' };
+  if (!spend(s, cost)) return { ok: false, reason: 'no-money' };
   b.upgraded = true;
   addXp(s, ctx, XP.buy);
   return { ok: true };

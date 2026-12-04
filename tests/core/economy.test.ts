@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEASON_MS, TRANSITION_MS, xpToNext } from '../../src/core/config';
+import { MAX_LEVEL, SEASON_MS, TRANSITION_MS, xpToNext } from '../../src/core/config';
 import {
   addXp, isUnlocked, levelThreshold, normalizeProgress, sell, spend, unlocksAt, updateSafetyNet, xpProgress,
 } from '../../src/core/economy';
@@ -22,10 +22,10 @@ describe('xp and levels', () => {
     expect(c.events.filter((e) => e.type === 'levelUp')).toHaveLength(2);
   });
   it('capped at MAX_LEVEL but xp grows', () => {
-    const s = newTestState({ level: 10, xp: 0 });
+    const s = newTestState({ level: MAX_LEVEL, xp: 0 });
     const c = ctx();
     addXp(s, c, 10000);
-    expect(s.level).toBe(10);
+    expect(s.level).toBe(MAX_LEVEL);
     expect(s.xp).toBe(10000);
     expect(c.events).toHaveLength(0);
   });
