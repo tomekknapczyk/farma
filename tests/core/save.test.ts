@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { serialize, deserialize, loadGame, saveGame, exportFileName, SAVE_KEY, CORRUPT_KEY } from '../../src/core/save';
 import { createInitialState } from '../../src/core/state';
+import { tick } from '../../src/core/tick';
+import { ctx } from '../../src/core/testutil';
 import type { GameState } from '../../src/core/types';
 
 function fakeStore(init: Record<string, string> = {}) {
@@ -165,6 +167,9 @@ describe('deserialize: enum and reference checks', () => {
     ['order with unknown item', (o: any) => { o.orders = [{ id: 'o1', items: { banana: 3 }, coins: 10, xp: 10 }]; }],
     ['order without id', (o: any) => { o.orders = [{ items: { wheat: 3 }, coins: 10, xp: 10 }]; }],
     ['order coins not a number', (o: any) => { o.orders = [{ id: 'o1', items: { wheat: 3 }, coins: null, xp: 10 }]; }],
+    ['order with no items', (o: any) => { o.orders = [{ id: 'o1', items: {}, coins: 10, xp: 10 }]; }],
+    ['order with negative coins', (o: any) => { o.orders = [{ id: 'o1', items: { wheat: 3 }, coins: -1, xp: 10 }]; }],
+    ['order with negative xp', (o: any) => { o.orders = [{ id: 'o1', items: { wheat: 3 }, coins: 10, xp: -5 }]; }],
     ['orders not an array', (o: any) => { o.orders = {}; }],
     ['v2 save missing hasHarvester', (o: any) => { delete o.hasHarvester; }],
     ['hasHarvester not boolean', (o: any) => { o.hasHarvester = 1; }],
@@ -175,5 +180,22 @@ describe('deserialize: enum and reference checks', () => {
     ['duplicate ids', (o: any) => { o.buildings[1].id = o.buildings[0].id; o.animals[1].buildingId = o.buildings[0].id; }],
   ])('rejects %s', (_name, fn) => {
     expect(deserialize(broken(fn))).toBeNull();
+  });
+});
+
+describe('orders produced by play still validate', () => {
+  it('a level-15 farm ticked through all four seasons keeps a loadable save', () => {
+    const s = createInitialState(1);
+    s.level = 15;
+    s.storage.wheat = 3; // keeps something eligible in winter too
+    const c = ctx([0.1, 0.5, 0.9, 0.3, 0.7]);
+    let seen = 0;
+    for (let t = 0; t < 4 * 3_900_000; t += 1000) {
+      tick(s, c, 1000);
+      if (s.orders.length === 3) { s.orders.splice(0, 1); seen++; } // keep the board refilling
+      if (t % 600_000 === 0) expect(deserialize(serialize(s))).not.toBeNull();
+    }
+    expect(seen).toBeGreaterThan(10);
+    expect(deserialize(serialize(s))).toEqual(s);
   });
 });

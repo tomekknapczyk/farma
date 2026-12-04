@@ -53,8 +53,9 @@ function validBuilding(b: unknown): boolean {
 }
 
 function validOrder(o: unknown): boolean {
-  if (!isObj(o) || !isStr(o.id) || !isObj(o.items) || !isNum(o.coins) || !isNum(o.xp)) return false;
-  return Object.entries(o.items).every(([k, n]) => ITEM_IDS.includes(k) && isNum(n) && n > 0);
+  if (!isObj(o) || !isStr(o.id) || !isObj(o.items) || !nonNeg(o.coins) || !nonNeg(o.xp)) return false;
+  const entries = Object.entries(o.items);
+  return entries.length > 0 && entries.every(([k, n]) => ITEM_IDS.includes(k) && isNum(n) && n > 0);
 }
 
 /**
