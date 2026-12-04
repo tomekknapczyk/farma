@@ -44,6 +44,9 @@ export function mountNotifications(scene: FarmScene, controller: GameController)
         showToast(canPlantNow(controller.state, 'wheat').ok ? T.safetyNet : T.safetyNetWinter, 'good');
         break;
       case 'gain': {
+        // a gain with neither goods nor an animal has no place on the map (order rewards, core x/y is a
+        // placeholder): the orders panel shows that reward as a toast instead
+        if (!e.item && e.animalId === undefined) break;
         const parts = [];
         if (e.qty) parts.push({ text: T.plus(e.qty), icon: e.item ? itemIcon(e.item) : undefined });
         if (e.coins) parts.push({ text: T.plus(e.coins), icon: 'icon-coin' });

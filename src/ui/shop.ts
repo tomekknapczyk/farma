@@ -1,10 +1,11 @@
 /** Shop modal (Kup / Sprzedaj) and placement mode for fields, buildings and parcels. */
 import { buildBuilding, buyAnimal, capacity, upgradeBuilding } from '../core/animals';
 import {
-  BREEDS, BUILDINGS, CROPS, FIELD_COST, MAP_SIZE, PARCEL_LEVEL, PARCEL_SIZE, PRODUCTS, SPECIES, TRACTOR, UPGRADE,
+  BREEDS, BUILDINGS, CROPS, FIELD_COST, HARVESTER, MAP_SIZE, PARCEL_LEVEL, PARCEL_SIZE, PRODUCTS, SPECIES, TRACTOR, UPGRADE,
 } from '../core/config';
 import { buildField } from '../core/crops';
 import { sell } from '../core/economy';
+import { buyHarvester } from '../core/harvester';
 import { buyHorse } from '../core/horses';
 import { buyParcel, canPlace, nextParcelCost, parcelOf } from '../core/map';
 import { buyTractor } from '../core/tractor';
@@ -13,17 +14,15 @@ import type { GameController } from '../game/controller';
 import type { FarmScene, Placement, PlacementZone } from '../game/FarmScene';
 import { T } from './copy';
 import { btn, closeModal, el, getUiRoot, live, openModal, price } from './dom';
-import { icon, itemIcon } from './icons';
+import { icon, itemIcon, visibleItems } from './icons';
 import { report, showToast } from './toast';
 
 export type ShopTab = 'buy' | 'sell';
 /** A purchase that needs a building chosen first (animals, horses, upgrades). */
 type Choice =
-  | { kind: 'animal'; species: 'chicken' | 'cow' }
+  | { kind: 'animal'; species: 'chicken' | 'cow' | 'sheep' }
   | { kind: 'horse'; breed: BreedId }
   | { kind: 'upgrade' };
-
-const ITEMS: ItemId[] = ['wheat', 'carrot', 'corn', 'pumpkin', 'egg', 'milk'];
 
 /** Sell amount from a typed field or a step: digits only, empty -> 0, clamped to 0..max. */
 export function clampQty(raw: string | number, max: number): number {
@@ -80,7 +79,7 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
         onTap: locked(d.level, () => placeBuilding(controller, scene, k)),
       }));
     }
-    for (const sp of ['chicken', 'cow'] as const) {
+    for (const sp of ['chicken', 'cow', 'sheep'] as const) {
       const d = SPECIES[sp];
       grid.append(card({
         icon: sp, label: T.species[sp], sub: cost(d.cost ?? 0), lockedAt: lockAt(d.level),
@@ -100,6 +99,11 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
       onTap: locked(TRACTOR.level, () => { done(controller.act(buyTractor), TRACTOR.level); }),
     }));
     grid.append(card({
+      icon: 'harvester', label: T.harvester, sub: s.hasHarvester ? T.owned : cost(HARVESTER.cost),
+      lockedAt: s.hasHarvester ? undefined : lockAt(HARVESTER.level), disabled: s.hasHarvester,
+      onTap: locked(HARVESTER.level, () => { done(controller.act(buyHarvester), HARVESTER.level); }),
+    }));
+    grid.append(card({
       icon: 'icon-upgrade', label: T.upgradeItem, lockedAt: lockAt(UPGRADE.level),
       onTap: locked(UPGRADE.level, () => choose({ kind: 'upgrade' })),
     }));
@@ -112,7 +116,8 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
     if (list.length === 0) {
       if (c.kind === 'upgrade') {
         // nothing to upgrade: either no building yet, or every building is already upgraded
-        showToast(controller.state.buildings.length === 0 ? T.buildFirst : T.allUpgraded, 'error');
+        const anyPen = controller.state.buildings.some((b) => UPGRADE.cost[b.kind] !== undefined);
+        showToast(anyPen ? T.allUpgraded : T.buildFirst, 'error');
       } else {
         const need: BuildingKind = c.kind === 'animal' ? SPECIES[c.species].building : 'stable';
         showToast(T.needFirst(T.building[need]), 'error');
@@ -138,7 +143,7 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
       const n = s.animals.filter((a) => a.buildingId === b.id).length;
       row.append(btn({
         icon: `bld-${b.kind}`, cls: 'wide-icon',
-        sub: c.kind === 'upgrade' ? price(UPGRADE.cost[b.kind]) : `${n}/${capacity(b)}`,
+        sub: c.kind === 'upgrade' ? price(UPGRADE.cost[b.kind] ?? 0) : `${n}/${capacity(b)}`, // candidates() has a cost
         onTap: () => buyIn(c, b),
       }));
     }
@@ -148,7 +153,7 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
 
   const sellList = (into: HTMLElement) => {
     const s = controller.state;
-    const have = ITEMS.filter((i) => s.storage[i] > 0);
+    const have = visibleItems(s.level).filter((i) => s.storage[i] > 0);
     if (have.length === 0) { into.append(el('div', 'empty', T.empty)); return; }
     for (const item of have) into.append(sellRow(item));
   };
@@ -217,7 +222,7 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
 
   const key = () => {
     const s = controller.state;
-    return JSON.stringify([tab, choice, s.coins, s.level, s.storage, s.hasTractor, s.parcels,
+    return JSON.stringify([tab, choice, s.coins, s.level, s.storage, s.hasTractor, s.hasHarvester, s.parcels,
       s.buildings.map((b) => [b.id, b.upgraded]), s.animals.length]);
   };
   // tabs live inside the re-rendered target so the press guard covers them too
@@ -232,7 +237,8 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
 }
 
 function candidates(s: GameState, c: Choice): Building[] {
-  if (c.kind === 'upgrade') return s.buildings.filter((b) => !b.upgraded);
+  // processors (mill, dairy) have no upgrade cost and are never offered for an upgrade
+  if (c.kind === 'upgrade') return s.buildings.filter((b) => !b.upgraded && UPGRADE.cost[b.kind] !== undefined);
   const kind = c.kind === 'animal' ? SPECIES[c.species].building : 'stable';
   return s.buildings.filter((b) => b.kind === kind);
 }

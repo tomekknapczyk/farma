@@ -3,10 +3,20 @@ import type { BreedId, BuildingKind, CropId, ItemId, Reason, SpeciesId } from '.
 
 const ITEM: Record<ItemId, string> = {
   wheat: 'Pszenica', carrot: 'Marchew', corn: 'Kukurydza', pumpkin: 'Dynia', egg: 'Jajko', milk: 'Mleko',
+  potato: 'Ziemniaki', sunflower: 'Słonecznik', strawberry: 'Truskawki', wool: 'Wełna', flour: 'Mąka', cheese: 'Ser',
 };
-const SPECIES: Record<SpeciesId, string> = { chicken: 'Kura', cow: 'Krowa', horse: 'Koń' };
-const BREED: Record<BreedId, string> = { pony: 'Kuc', arabian: 'Arab', friesian: 'Fryz' };
-const BUILDING: Record<BuildingKind, string> = { coop: 'Kurnik', barn: 'Obórka', stable: 'Stajnia' };
+const SPECIES: Record<SpeciesId, string> = {
+  chicken: 'Kura', cow: 'Krowa', horse: 'Koń',
+  sheep: 'Owca',
+};
+const BREED: Record<BreedId, string> = {
+  pony: 'Kuc', arabian: 'Arab', friesian: 'Fryz',
+  haflinger: 'Haflinger', appaloosa: 'Appaloosa',
+};
+const BUILDING: Record<BuildingKind, string> = {
+  coop: 'Kurnik', barn: 'Obórka', stable: 'Stajnia',
+  pen: 'Owczarnia', mill: 'Młyn', dairy: 'Mleczarnia',
+};
 
 const REASON: Record<Exclude<Reason, 'locked'>, string> = {
   'no-money': 'Za mało monet',
@@ -22,19 +32,34 @@ const REASON: Record<Exclude<Reason, 'locked'>, string> = {
 
 export const T = {
   crop: ITEM as Record<CropId, string>,
+  item: ITEM,
   species: SPECIES,
   breed: BREED,
   building: BUILDING,
   tractor: 'Traktor',
+  harvester: 'Kombajn',
   parcel: 'Działka',
   field: 'Pole',
   upgradeItem: 'Rozbudowa',
 
-  tool: { hand: 'Ręka', plant: 'Sadź', water: 'Podlej', harvest: 'Zbierz', tractor: 'Traktor', shop: 'Sklep' },
+  tool: { hand: 'Ręka', plant: 'Sadź', water: 'Podlej', harvest: 'Zbierz', tractor: 'Traktor', harvester: 'Kombajn', shop: 'Sklep', orders: 'Zamówienia' },
+
+  // processors (mill, dairy) and the order board
+  load: 'Włóż',
+  take: 'Odbierz',
+  ready: 'Gotowe',
+  queued: 'W kolejce',
+  orders: 'Zamówienia',
+  give: 'Oddaj',
+  drop: 'Odrzuć',
+  noOrders: 'Brak zamówień',
+  have: (have: number, need: number) => `${have}/${need}`,
+  reward: (coins: number, xp: number) => `+${coins} monet  +${xp} XP`,
 
   buy: 'Kup',
   sell: 'Sprzedaj',
   storage: 'Magazyn',
+  music: 'Muzyka',
   feed: 'Nakarm',
   treat: 'Smakołyk',
   vet: 'Weterynarz',
@@ -76,6 +101,7 @@ export const T = {
   placeAgain: 'Stuknij znowu',
   placeOk: 'Postaw',
   noSave: 'Brak zapisu',
+  updateGame: 'Zaktualizuj grę',
 
   locked: (level: number) => `Od poziomu ${level}`,
   needFirst: (what: string) => `Najpierw: ${what}`,
@@ -96,6 +122,8 @@ export const T = {
       case 'parcels': return 'Działki';
       case 'tractor': return 'Traktor';
       case 'upgrade': return 'Rozbudowa';
+      case 'harvester': return 'Kombajn';
+      case 'orders': return 'Zamówienia';
       default: return '';
     }
   },

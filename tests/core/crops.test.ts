@@ -117,3 +117,34 @@ describe('crops', () => {
     expect(cropStage({ ...f, growthMs: 60000 })).toBe(3);
   });
 });
+
+describe('v2 crops', () => {
+  const SUMMER = 4_000_000;
+  const SPRING = 1000;
+  it('potato plantable from level 11 in spring, not before', () => {
+    expect(canPlantNow(newTestState({ level: 10, timeMs: SPRING }), 'potato')).toEqual({ ok: false, reason: 'locked' });
+    expect(canPlantNow(newTestState({ level: 11, timeMs: SPRING }), 'potato')).toEqual({ ok: true });
+    expect(canPlantNow(newTestState({ level: 11, timeMs: WINTER }), 'potato')).toEqual({ ok: false, reason: 'out-of-season' });
+  });
+  it('sunflower only in summer, from level 13', () => {
+    expect(canPlantNow(newTestState({ level: 12, timeMs: SUMMER }), 'sunflower')).toEqual({ ok: false, reason: 'locked' });
+    expect(canPlantNow(newTestState({ level: 13, timeMs: SPRING }), 'sunflower')).toEqual({ ok: false, reason: 'out-of-season' });
+    expect(canPlantNow(newTestState({ level: 13, timeMs: SUMMER }), 'sunflower')).toEqual({ ok: true });
+  });
+  it('strawberry from level 15 in spring and summer', () => {
+    expect(canPlantNow(newTestState({ level: 14, timeMs: SPRING }), 'strawberry')).toEqual({ ok: false, reason: 'locked' });
+    expect(canPlantNow(newTestState({ level: 15, timeMs: SPRING }), 'strawberry')).toEqual({ ok: true });
+    expect(canPlantNow(newTestState({ level: 15, timeMs: SUMMER }), 'strawberry')).toEqual({ ok: true });
+    expect(canPlantNow(newTestState({ level: 15, timeMs: WINTER }), 'strawberry')).toEqual({ ok: false, reason: 'out-of-season' });
+  });
+  it('potato harvest yields 6 and 4 xp', () => {
+    const s = newTestState({ level: 11, coins: 1000, timeMs: SPRING });
+    const c = ctx();
+    expect(plant(s, c, 'f1', 'potato')).toEqual({ ok: true });
+    water(s, c, 'f1');
+    run(s, c, CROPS.potato.growMs);
+    const before = s.xp;
+    expect(harvest(s, c, 'f1')).toEqual({ ok: true, n: 6 });
+    expect(s.xp - before).toBe(4);
+  });
+});

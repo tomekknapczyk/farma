@@ -1,7 +1,8 @@
 /** Pixel sprites as DOM images (scaled with nearest-neighbour, cached per key+scale). */
 import { drawSpriteToCanvas } from '../art/pixelmap';
 import { SPRITES } from '../art/registry';
-import type { ItemId } from '../core/types';
+import { BUILDINGS, CROPS, PROCESSORS, PRODUCTS, SPECIES } from '../core/config';
+import type { CropId, ItemId, ProcessorKind, ProductId, SpeciesId } from '../core/types';
 
 const cache = new Map<string, string>();
 
@@ -36,8 +37,30 @@ export function icon(key: string, cls = '', scale = 3): HTMLImageElement {
   return img;
 }
 
+/** Products and the v2 crops have their own icon; the v1 crops show their ripe plant. */
 export function itemIcon(item: ItemId): string {
-  return item === 'egg' || item === 'milk' ? `icon-${item}` : `crop-${item}-3`;
+  return SPRITES[`icon-${item}`] ? `icon-${item}` : `crop-${item}-3`;
+}
+
+/** v1 always showed its 6 goods from level 1 on; v2 goods join the bar when they unlock (levels 11-15). */
+const ALWAYS_SHOWN_TO = 10;
+
+/**
+ * Storage goods shown at `level` (HUD bar, sell list): crops by their level, then products by the level of
+ * what makes them (the animal species or the processor), both in config order. Levels 1-10: the 6 v1 items.
+ */
+export function visibleItems(level: number): ItemId[] {
+  const upTo = Math.max(level, ALWAYS_SHOWN_TO);
+  const crops = (Object.keys(CROPS) as CropId[]).filter((c) => CROPS[c].level <= upTo);
+  const products = (Object.keys(PRODUCTS) as ProductId[]).filter((p) => productLevel(p) <= upTo);
+  return [...crops, ...products];
+}
+
+function productLevel(p: ProductId): number {
+  const sp = (Object.keys(SPECIES) as SpeciesId[]).find((k) => SPECIES[k].product === p);
+  if (sp) return SPECIES[sp].level;
+  const proc = (Object.keys(PROCESSORS) as ProcessorKind[]).find((k) => PROCESSORS[k].output === p);
+  return proc ? BUILDINGS[proc].level : Infinity;
 }
 
 export { animalTexture as animalIcon } from '../game/render/animalArt';
@@ -53,6 +76,8 @@ export function unlockIcon(key: string): string {
     case 'parcels': return 'icon-parcel';
     case 'tractor': return 'tractor';
     case 'upgrade': return 'icon-upgrade';
+    case 'harvester': return 'harvester';
+    case 'orders': return 'icon-orders';
     default: return 'icon-star';
   }
 }

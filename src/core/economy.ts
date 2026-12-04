@@ -1,5 +1,5 @@
 import {
-  BREEDS, BUILDINGS, CROPS, MAX_LEVEL, PARCEL_LEVEL, PRODUCTS, SAFETY_NET, SPECIES, TRACTOR, UPGRADE, xpToNext,
+  BREEDS, BUILDINGS, CROPS, HARVESTER, MAX_LEVEL, ORDERS, PARCEL_LEVEL, PRODUCTS, SAFETY_NET, SPECIES, TRACTOR, UPGRADE, xpToNext,
 } from './config';
 import { canPlantNow } from './crops';
 import type { ActionResult, BreedId, BuildingKind, CropId, Ctx, GameState, ItemId, SpeciesId } from './types';
@@ -56,12 +56,14 @@ export function sell(s: GameState, ctx: Ctx, item: ItemId, qty: number): ActionR
 
 export type Unlockable =
   | { crop: CropId } | { species: SpeciesId } | { breed: BreedId } | { building: BuildingKind }
-  | 'parcels' | 'tractor' | 'upgrade';
+  | 'parcels' | 'tractor' | 'upgrade' | 'harvester' | 'orders';
 
 function levelFor(what: Unlockable): number {
   if (what === 'parcels') return PARCEL_LEVEL;
   if (what === 'tractor') return TRACTOR.level;
   if (what === 'upgrade') return UPGRADE.level;
+  if (what === 'harvester') return HARVESTER.level;
+  if (what === 'orders') return ORDERS.level;
   if ('crop' in what) return CROPS[what.crop].level;
   if ('species' in what) return SPECIES[what.species].level;
   if ('breed' in what) return BREEDS[what.breed].level;
@@ -82,6 +84,8 @@ export function unlocksAt(level: number): string[] {
   for (const [k, d] of Object.entries(BREEDS)) if (d.level === level) out.push(`breed:${k}`);
   if (TRACTOR.level === level) out.push('tractor');
   if (UPGRADE.level === level) out.push('upgrade');
+  if (HARVESTER.level === level) out.push('harvester');
+  if (ORDERS.level === level) out.push('orders');
   return out;
 }
 

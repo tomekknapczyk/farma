@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deserialize, serialize } from '../../src/core/save';
 import {
   animalStatus, buildBuilding, buyAnimal, callVet, capacity, collectProduct, fillTrough, giveTreat, troughCap,
   updateAnimals, upgradeBuilding,
@@ -44,6 +45,17 @@ describe('buildings', () => {
   it('upgrade locked below level 9', () => {
     const { s, id } = coopState(0);
     expectUnchanged(s, () => upgradeBuilding(s, ctx(), id), 'locked');
+  });  it('a mill is built with an empty proc (saves stay valid) and cannot be upgraded', () => {
+    const s = newTestState({ level: 12, coins: 1000, parcels: new Array(16).fill(true) });
+    expect(buildBuilding(s, ctx(), 'mill', 0, 0)).toEqual({ ok: true });
+    expect(s.buildings[0].proc).toEqual({ queued: 0, progressMs: 0, ready: 0 });
+    expect(deserialize(serialize(s))).not.toBeNull();
+    expectUnchanged(s, () => upgradeBuilding(s, ctx(), s.buildings[0].id), 'invalid');
+  });
+  it('a pen has no proc', () => {
+    const s = newTestState({ level: 11, coins: 1000, parcels: new Array(16).fill(true) });
+    expect(buildBuilding(s, ctx(), 'pen', 0, 0)).toEqual({ ok: true });
+    expect(s.buildings[0].proc).toBeUndefined();
   });
 });
 
@@ -225,5 +237,68 @@ describe('updateAnimals direct', () => {
     expect(foal).toBeDefined();
     expect(foal!.youngMsLeft).toBe(300000);
     expect(s.ownedBreeds).toContain(foal!.breed);
+  });
+});
+
+describe('sheep and processors', () => {
+  function penState(level = 11, coins = 1000) {
+    const s = newTestState({ level, coins, parcels: new Array(16).fill(true) });
+    return s;
+  }
+  it('pen is locked at level 10, costs 250 at level 11', () => {
+    const a = penState(10);
+    expectUnchanged(a, () => buildBuilding(a, ctx(), 'pen', 0, 0), 'locked');
+    const b = penState(11, 300);
+    expect(buildBuilding(b, ctx(), 'pen', 0, 0)).toEqual({ ok: true });
+    expect(b.coins).toBe(50);
+  });
+  it('sheep cost 120, only in a pen; wool after 180 s with wheat in the trough; collect gives 1 wool and 4 xp', () => {
+    const s = penState();
+    buildBuilding(s, ctx(), 'pen', 0, 0);
+    const id = s.buildings[0].id;
+    const coins = s.coins;
+    expect(buyAnimal(s, ctx(), 'sheep', id)).toEqual({ ok: true });
+    expect(s.coins).toBe(coins - 120);
+    s.storage.wheat = 5;
+    expect(fillTrough(s, ctx(), id, 'wheat', 2)).toEqual({ ok: true, n: 2 });
+    const c = ctx();
+    run(s, c, 180000);
+    const sheep = s.animals[0];
+    expect(sheep.species).toBe('sheep');
+    expect(sheep.productReady).toBe(true);
+    const xp = s.xp;
+    expect(collectProduct(s, c, sheep.id)).toEqual({ ok: true });
+    expect(s.storage.wool).toBe(1);
+    expect(s.xp - xp).toBe(4);
+  });
+  it('sheep locked below level 11 and not buyable in a coop', () => {
+    const s = penState(11);
+    buildBuilding(s, ctx(), 'pen', 0, 0);
+    buildBuilding(s, ctx(), 'coop', 3, 3);
+    expectUnchanged(s, () => buyAnimal(s, ctx(), 'sheep', s.buildings[1].id), 'invalid');
+    s.level = 10;
+    expectUnchanged(s, () => buyAnimal(s, ctx(), 'sheep', s.buildings[0].id), 'locked');
+  });
+  it('mill and dairy: capacity 0, no upgrade, no animals, no trough, no treats', () => {
+    const s = penState(13, 5000);
+    expect(buildBuilding(s, ctx(), 'mill', 0, 0)).toEqual({ ok: true });
+    expect(buildBuilding(s, ctx(), 'dairy', 3, 3)).toEqual({ ok: true });
+    for (const b of s.buildings) {
+      expect(capacity(b)).toBe(0);
+      expectUnchanged(s, () => upgradeBuilding(s, ctx(), b.id), 'invalid');
+      expectUnchanged(s, () => buyAnimal(s, ctx(), 'chicken', b.id), 'invalid');
+      expectUnchanged(s, () => buyAnimal(s, ctx(), 'sheep', b.id), 'invalid');
+      s.storage.wheat = 3;
+      expectUnchanged(s, () => fillTrough(s, ctx(), b.id, 'wheat', 1), 'invalid');
+    }
+    expectUnchanged(s, () => giveTreat(s, ctx(), s.buildings[0].id), 'invalid');
+  });
+  it('pen upgrade costs 350 and doubles capacity to 8', () => {
+    const s = penState(11, 1000);
+    buildBuilding(s, ctx(), 'pen', 0, 0);
+    const c0 = s.coins;
+    expect(upgradeBuilding(s, ctx(), s.buildings[0].id)).toEqual({ ok: true });
+    expect(c0 - s.coins).toBe(350);
+    expect(capacity(s.buildings[0])).toBe(8);
   });
 });

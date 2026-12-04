@@ -9,18 +9,25 @@
 // Purchase order (every 10 s, when coins >= 2x price): sell farm-born adult horses if stable full, one building per
 // kind, animals (pony for stable), field (first free tile, at most 60% of unlocked tiles), parcel (index order,
 // adjacent), tractor, building upgrades.
+// v2 content: sheep go to the pen; wheat above the feed stock is loaded into the mill, all milk into the dairy
+// (loading is free), finished processor output is collected (1 tap); the harvester (1 tap = every ready field in
+// a 3x3 square, greedy best square) is bought at its unlock and the tractor then only waters; open orders are
+// fulfilled as soon as storage covers them (free), stock they need is not sold, orders stuck > 20 min are discarded.
 // Note: seeds barely differ, only weather and sickness are random.
-import { BUILDINGS, CROPS, FIELD_COST, MAP_SIZE, MAX_LEVEL, PARCEL_SIZE, SPECIES, TRACTOR, parcelCost } from '../src/core/config';
+import { BUILDINGS, CROPS, FIELD_COST, HARVESTER, MAP_SIZE, MAX_LEVEL, PARCEL_SIZE, PROCESSORS, SPECIES, TRACTOR, parcelCost } from '../src/core/config';
 import { buildBuilding, buyAnimal, callVet, capacity, collectProduct, fillTrough, upgradeBuilding } from '../src/core/animals';
 import { buildField, canPlantNow, harvest, isReady, plant, water } from '../src/core/crops';
 import { isUnlocked, sell } from '../src/core/economy';
+import { buyHarvester, useHarvester } from '../src/core/harvester';
 import { buyHorse, sellHorse } from '../src/core/horses';
 import { buyParcel, canPlace } from '../src/core/map';
+import { fulfillOrder, discardOrder } from '../src/core/orders';
+import { collectProcessor, loadProcessor } from '../src/core/processors';
 import { createRng } from '../src/core/rng';
 import { createInitialState } from '../src/core/state';
 import { tick } from '../src/core/tick';
 import { buyTractor, useTractor } from '../src/core/tractor';
-import type { BuildingKind, CropId, Ctx, GameState } from '../src/core/types';
+import type { BuildingKind, CropId, Ctx, GameState, ItemId, ProcessorKind } from '../src/core/types';
 
 function arg(name: string, def: number): number {
   const i = process.argv.indexOf(`--${name}`);
@@ -42,10 +49,24 @@ function findSpot(s: GameState, w: number, h: number, fromEnd: boolean): [number
   return null;
 }
 
-function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number }): void {
+function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number; seen: Map<string, number> }): void {
   const animalsExist = s.animals.length > 0;
   const tap = (): boolean => { if (bud.taps < 1) return false; bud.taps -= 1; return true; };
   const hasField = (x: number, y: number) => s.fields.some((f) => f.x === x && f.y === y);
+  if (s.hasHarvester) {
+    for (;;) {
+      const ready = s.fields.filter(isReady);
+      if (ready.length === 0) break;
+      let best = ready[0], bestN = 0;
+      for (const c of ready) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const cx = c.x + dx, cy = c.y + dy;
+        const n = ready.filter((f) => Math.abs(f.x - cx) <= 1 && Math.abs(f.y - cy) <= 1).length;
+        if (n > bestN) { bestN = n; best = { ...c, x: cx, y: cy }; }
+      }
+      if (!tap()) break;
+      if (!useHarvester(s, ctx, best.x, best.y).ok) { bud.taps += 1; break; }
+    }
+  }
   if (s.hasTractor) {
     const covered = new Set<string>();
     for (const f of s.fields.slice().sort((a, b) => a.y - b.y || a.x - b.x)) {
@@ -63,6 +84,24 @@ function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number }): void {
   for (const a of s.animals) {
     if (a.productReady && tap()) collectProduct(s, ctx, a.id);
     if (a.sick) callVet(s, ctx, a.id);
+  }
+  // processors: load, collect
+  for (const b of s.buildings) {
+    if (!(b.kind in PROCESSORS) || !b.proc) continue;
+    const def = PROCESSORS[b.kind as ProcessorKind];
+    const spare = def.input === 'wheat' ? s.storage.wheat - FEED_STOCK : s.storage[def.input];
+    const k = Math.floor(spare / def.inputQty);
+    if (k > 0) loadProcessor(s, ctx, b.id, k);
+    if (b.proc.ready > 0 && tap()) collectProcessor(s, ctx, b.id);
+  }
+  // orders: fulfil, discard stale ones
+  const need: Partial<Record<ItemId, number>> = {};
+  for (const o of [...s.orders]) {
+    const seen = bud.seen.get(o.id) ?? s.timeMs;
+    bud.seen.set(o.id, seen);
+    if (fulfillOrder(s, ctx, o.id).ok) continue;
+    if (s.timeMs - seen > 20 * 60000) { discardOrder(s, ctx, o.id); continue; }
+    for (const [i, q] of Object.entries(o.items) as [ItemId, number][]) need[i] = Math.max(need[i] ?? 0, q);
   }
   // plant: most expensive plantable crop; wheat first if feed stock is low
   const empty = s.fields.filter((f) => f.crop === null);
@@ -88,11 +127,13 @@ function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number }): void {
   // sell surplus
   const keep = animalsExist ? FEED_STOCK : 0;
   for (const c of CROP_IDS) {
-    const extra = c === 'pumpkin' ? s.storage[c] : s.storage[c] - keep;
-    if (extra > 0) sell(s, ctx, c, extra);
+    const extra = (c === 'pumpkin' ? s.storage[c] : s.storage[c] - keep) - (need[c] ?? 0);
+    if (extra > 0 && !(c === 'wheat' && s.buildings.some((b) => b.kind === 'mill') && s.level >= 12)) sell(s, ctx, c, extra);
   }
-  if (s.storage.egg > 0) sell(s, ctx, 'egg', s.storage.egg);
-  if (s.storage.milk > 0) sell(s, ctx, 'milk', s.storage.milk);
+  for (const p of ['egg', 'milk', 'wool', 'flour', 'cheese'] as const) {
+    const extra = s.storage[p] - (need[p] ?? 0);
+    if (extra > 0) sell(s, ctx, p, extra);
+  }
 }
 
 function buyStep(s: GameState, ctx: Ctx): void {
@@ -123,7 +164,7 @@ function buyStep(s: GameState, ctx: Ctx): void {
       if (pony && buyHorse(s, ctx, 'pony', b.id).ok) return;
       continue;
     }
-    const sp = b.kind === 'coop' ? 'chicken' : 'cow';
+    const sp = b.kind === 'coop' ? 'chicken' : b.kind === 'pen' ? 'sheep' : 'cow';
     if (s.coins >= 2 * (SPECIES[sp].cost ?? 0) && buyAnimal(s, ctx, sp, b.id).ok) return;
   }
   // fields (keep a free 2x2 reserve implicitly by capping fields to 60% of unlocked tiles)
@@ -140,6 +181,7 @@ function buyStep(s: GameState, ctx: Ctx): void {
     }
   }
   if (!s.hasTractor && isUnlocked(s, 'tractor') && s.coins >= 2 * TRACTOR.cost) { buyTractor(s, ctx); return; }
+  if (!s.hasHarvester && isUnlocked(s, 'harvester') && s.coins >= 2 * HARVESTER.cost) { buyHarvester(s, ctx); return; }
   if (isUnlocked(s, 'upgrade')) {
     for (const b of s.buildings) {
       if (!b.upgraded && s.coins >= 2 * 500 && upgradeBuilding(s, ctx, b.id).ok) return;
@@ -153,7 +195,7 @@ function main(): void {
   const s = createInitialState(seed);
   const ctx: Ctx = { rng: createRng(seed), events: [] };
   const taps = arg('taps', 40);
-  const bud = { taps };
+  const bud = { taps, seen: new Map<string, number>() };
   let fifthField = -1, firstCoop = -1;
   const reached: number[] = [0];
   const steps = Math.round(hours * 3600);

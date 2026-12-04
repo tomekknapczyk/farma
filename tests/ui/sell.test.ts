@@ -117,3 +117,20 @@ describe('sell quantity picker', () => {
     c.dispose();
   });
 });
+
+describe('sell list items by level', () => {
+  afterEach(() => { closeModal(); document.body.replaceChildren(); });
+
+  it('lists v2 goods in storage once unlocked (crops first, then products)', () => {
+    const store = { getItem: vi.fn(() => null), setItem: vi.fn() };
+    const c = new GameController(store, { speed: 1, seed: 1, debug: false });
+    c.state.level = 13;
+    c.state.storage.cheese = 2;
+    c.state.storage.potato = 4;
+    c.state.storage.wheat = 1;
+    openShop(c, {} as FarmScene, 'sell');
+    const counts = [...document.querySelectorAll('.sell-row .row-count')].map((e) => e.textContent);
+    expect(counts).toEqual(['×1', '×4', '×2']);
+    c.dispose();
+  });
+});

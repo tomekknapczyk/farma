@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEASON_MS, TRANSITION_MS, xpToNext } from '../../src/core/config';
+import { MAX_LEVEL, SEASON_MS, TRANSITION_MS, xpToNext } from '../../src/core/config';
 import {
   addXp, isUnlocked, levelThreshold, normalizeProgress, sell, spend, unlocksAt, updateSafetyNet, xpProgress,
 } from '../../src/core/economy';
@@ -22,10 +22,10 @@ describe('xp and levels', () => {
     expect(c.events.filter((e) => e.type === 'levelUp')).toHaveLength(2);
   });
   it('capped at MAX_LEVEL but xp grows', () => {
-    const s = newTestState({ level: 10, xp: 0 });
+    const s = newTestState({ level: MAX_LEVEL, xp: 0 });
     const c = ctx();
     addXp(s, c, 10000);
-    expect(s.level).toBe(10);
+    expect(s.level).toBe(MAX_LEVEL);
     expect(s.xp).toBe(10000);
     expect(c.events).toHaveLength(0);
   });
@@ -113,10 +113,38 @@ describe('unlocks', () => {
       8: ['breed:arabian'],
       9: ['upgrade'],
       10: ['breed:friesian'],
+      11: ['crop:potato', 'building:pen', 'species:sheep'],
+      12: ['building:mill'],
+      13: ['crop:sunflower', 'building:dairy'],
+      14: ['breed:haflinger', 'breed:appaloosa', 'harvester'],
+      15: ['crop:strawberry', 'orders'],
     };
     for (const [lvl, keys] of Object.entries(t)) {
       expect([...unlocksAt(Number(lvl))].sort()).toEqual([...keys].sort());
     }
+  });
+});
+
+describe('levels 11-15', () => {
+  it('isUnlocked harvester and orders', () => {
+    expect(isUnlocked(newTestState({ level: 13 }), 'harvester')).toBe(false);
+    expect(isUnlocked(newTestState({ level: 14 }), 'harvester')).toBe(true);
+    expect(isUnlocked(newTestState({ level: 14 }), 'orders')).toBe(false);
+    expect(isUnlocked(newTestState({ level: 15 }), 'orders')).toBe(true);
+  });
+  it('level 10 with huge xp: normalizeProgress keeps level; addXp levels up one by one until xp < next threshold', () => {
+    const s = newTestState({ level: 10, xp: 40000 });
+    normalizeProgress(s);
+    expect(s.level).toBe(10);
+    const c = ctx();
+    addXp(s, c, 1);
+    let expected = 10;
+    while (expected < MAX_LEVEL && s.xp >= levelThreshold(expected + 1)) expected += 1;
+    expect(s.level).toBe(expected);
+    const ups = c.events.filter((e) => e.type === 'levelUp').map((e) => (e as { level: number }).level);
+    expect(ups).toEqual(Array.from({ length: expected - 10 }, (_, i) => 11 + i));
+    if (s.level < MAX_LEVEL) expect(s.xp).toBeLessThan(levelThreshold(s.level + 1));
+    expect(xpToNext(10)).toBeGreaterThan(0);
   });
 });
 

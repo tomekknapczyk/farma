@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { createMusic, loadMusicPref } from './audio/music';
+import { getSeasonInfo } from './core/seasons';
 import { GameController } from './game/controller';
 import { FarmScene } from './game/FarmScene';
 import { openStore } from './game/storage';
@@ -26,6 +28,16 @@ const params = parseParams(window.location.search);
 const { store, persistent } = openStore(() => window.localStorage);
 const controller = new GameController(store, params);
 
+// background music: its own preference key, never part of the save
+const music = createMusic();
+music.setEnabled(loadMusicPref(store));
+const syncSeason = () => music.setSeason(getSeasonInfo(controller.state.timeMs).season);
+syncSeason();
+controller.subscribe(syncSeason);
+// Safari only starts audio inside a gesture; unlock() is idempotent and also revives an interrupted context
+for (const ev of ['pointerdown', 'touchend', 'keydown'] as const) window.addEventListener(ev, () => music.unlock(), true);
+document.addEventListener('visibilitychange', () => (document.hidden ? music.pause() : music.resume()));
+
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
@@ -33,16 +45,18 @@ const game = new Phaser.Game({
   backgroundColor: '#cbdbfc',
   scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
   input: { mouse: { preventDefaultWheel: true } },
+  audio: { noAudio: true }, // music has its own AudioContext (src/audio/music.ts); Phaser's would sit unused
 });
 function mountUi(scene: FarmScene): void {
   const ui = document.getElementById('ui') as HTMLElement;
   setUiRoot(ui);
-  const coinPill = mountHud(ui, controller, () => openShop(controller, scene, 'sell'));
+  const coinPill = mountHud(ui, controller, () => openShop(controller, scene, 'sell'), { music, store });
   mountParentMenu(controller, coinPill, params.debug);
   mountToolbar(ui, controller, scene);
   mountNotifications(scene, controller);
   mountLevelUp(scene);
   if (!persistent) showToast(T.noSave, 'error'); // progress lives only until the page closes
-  if (params.debug) (window as unknown as { __farma: unknown }).__farma = { controller, scene, game };
+  if (controller.readOnly) showToast(T.updateGame, 'error'); // save is from a newer version: nothing is written
+  if (params.debug) (window as unknown as { __farma: unknown }).__farma = { controller, scene, game, music };
 }
 game.scene.add('farm', FarmScene, true, { controller, onReady: mountUi });
