@@ -10,8 +10,8 @@ import { T } from './copy';
 import { el } from './dom';
 import { icon, iconUrl, itemIcon, visibleItems } from './icons';
 
-/** More slots than this make the storage pill compact (smaller icons) so it still fits on an iPad. */
-const COMPACT_FROM = 9;
+/** From this many slots on (level 11+) the storage pill is compact (small icon over count) so the HUD fits an iPad. */
+const COMPACT_FROM = 7;
 
 /** `onStorageTap` opens the shop on the sell tab; `sound` adds the speaker toggle. Returns the coin pill (parent-menu hold target). */
 export function mountHud(

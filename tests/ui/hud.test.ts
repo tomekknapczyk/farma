@@ -15,6 +15,19 @@ function fakeController() {
 }
 
 describe('HUD storage bar', () => {
+  it('compact layout (stacked icon + count) from 7 goods on: level 10 has 6, level 11 has 8, level 15 has 12', () => {
+    const { c, state, notify } = fakeController();
+    const root = document.createElement('div');
+    mountHud(root, c, () => {});
+    const bar = root.querySelector('.pill.storage') as HTMLButtonElement;
+    const count = () => bar.querySelectorAll('.store-item').length;
+    state.level = 10; notify();
+    expect([count(), bar.classList.contains('compact')]).toEqual([6, false]);
+    state.level = 11; notify();
+    expect([count(), bar.classList.contains('compact')]).toEqual([8, true]);
+    state.level = 15; notify();
+    expect([count(), bar.classList.contains('compact')]).toEqual([12, true]);
+  });
   it('shows all six items, dims zeros, bumps on increase without rebuilding, opens shop on tap', () => {
     const { c, state, notify } = fakeController();
     const root = document.createElement('div');
