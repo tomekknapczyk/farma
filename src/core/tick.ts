@@ -2,6 +2,7 @@ import { MAX_DT_MS } from './config';
 import { updateAnimals } from './animals';
 import { updateCrops } from './crops';
 import { updateSafetyNet } from './economy';
+import { updateOrders } from './orders';
 import { updateProcessors } from './processors';
 import { getSeasonInfo } from './seasons';
 import type { Ctx, GameState } from './types';
@@ -21,5 +22,6 @@ export function tick(s: GameState, ctx: Ctx, dtMs: number): void {
   updateCrops(s, ctx, dt);
   updateAnimals(s, ctx, dt);
   updateProcessors(s, ctx, dt);
+  updateOrders(s, ctx);
   updateSafetyNet(s, ctx);
 }
