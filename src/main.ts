@@ -45,6 +45,7 @@ const game = new Phaser.Game({
   backgroundColor: '#cbdbfc',
   scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
   input: { mouse: { preventDefaultWheel: true } },
+  audio: { noAudio: true }, // music has its own AudioContext (src/audio/music.ts); Phaser's would sit unused
 });
 function mountUi(scene: FarmScene): void {
   const ui = document.getElementById('ui') as HTMLElement;
