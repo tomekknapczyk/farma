@@ -1,4 +1,5 @@
 import { CROPS, ORDERS, PRODUCTS } from './config';
+import { canPlantNow } from './crops';
 import { addXp } from './economy';
 import { newId } from './state';
 import type { ActionResult, CropId, Ctx, GameState, ItemId, Order, ProductId, Rng } from './types';
@@ -6,9 +7,13 @@ import type { ActionResult, CropId, Ctx, GameState, ItemId, Order, ProductId, Rn
 const unitPrice = (i: ItemId): number => (i in CROPS ? CROPS[i as CropId].price : PRODUCTS[i as ProductId].price);
 const unitXp = (i: ItemId): number => (i in CROPS ? CROPS[i as CropId].xp : PRODUCTS[i as ProductId].xp);
 
-/** Crops by level; products only when the player can make them now (owned animal / built processor). */
+/**
+ * Crops that are unlocked and either plantable now (in season) or already in storage; products only when the player
+ * can make them now (owned animal / built processor).
+ */
 function eligibleItems(s: GameState): ItemId[] {
-  const items: ItemId[] = (Object.keys(CROPS) as CropId[]).filter((c) => CROPS[c].level <= s.level);
+  const items: ItemId[] = (Object.keys(CROPS) as CropId[])
+    .filter((c) => CROPS[c].level <= s.level && (canPlantNow(s, c).ok || s.storage[c] >= 1));
   const hasAnimal = (sp: string) => s.animals.some((a) => a.species === sp);
   const hasBuilding = (k: string) => s.buildings.some((b) => b.kind === k);
   if (hasAnimal('chicken')) items.push('egg');
@@ -19,9 +24,13 @@ function eligibleItems(s: GameState): ItemId[] {
   return items;
 }
 
-/** 2-3 distinct eligible items (fewer if fewer exist, min 1), qty 5-20 each. Never throws. */
-export function makeOrder(s: GameState, rng: Rng): Order {
+/**
+ * 2-3 distinct eligible items (fewer if fewer exist, min 1), qty 5-20 each. Null when nothing is eligible (e.g.
+ * winter with empty storage and no animals). Never throws.
+ */
+export function makeOrder(s: GameState, rng: Rng): Order | null {
   const pool = eligibleItems(s);
+  if (pool.length === 0) return null;
   const count = Math.min(pool.length, 2 + Math.floor(rng.next() * 2));
   const items: Partial<Record<ItemId, number>> = {};
   let value = 0;
@@ -41,7 +50,8 @@ export function makeOrder(s: GameState, rng: Rng): Order {
 
 export function updateOrders(s: GameState, ctx: Ctx): void {
   if (s.level < ORDERS.level || s.orders.length >= ORDERS.slots || s.timeMs < s.ordersAtMs) return;
-  s.orders.push(makeOrder(s, ctx.rng));
+  const o = makeOrder(s, ctx.rng);
+  if (o) s.orders.push(o); // nothing eligible: try again after the refill delay (no per-tick re-scan)
   s.ordersAtMs = s.timeMs + ORDERS.refillMs;
 }
 
