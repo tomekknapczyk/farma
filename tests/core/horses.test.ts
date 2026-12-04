@@ -96,3 +96,15 @@ describe('horse cycle', () => {
     expect(animalStatus(s.animals[0])).not.toBe('ready');
   });
 });
+
+describe('v2 breeds', () => {
+  it('haflinger is locked at level 13 and buyable at 14', () => {
+    const a = stableState(13, 5000);
+    expectUnchanged(a.s, () => buyHorse(a.s, ctx(), 'haflinger', a.id), 'locked');
+    const b = stableState(14, 5000);
+    expect(buyHorse(b.s, ctx(), 'haflinger', b.id)).toEqual({ ok: true });
+    expect(b.s.coins).toBe(3500);
+    expect(b.s.ownedBreeds).toContain('haflinger');
+    expect(buyHorse(b.s, ctx(), 'appaloosa', b.id)).toEqual({ ok: true });
+  });
+});

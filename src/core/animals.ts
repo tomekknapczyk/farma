@@ -41,7 +41,7 @@ export function upgradeBuilding(s: GameState, ctx: Ctx, buildingId: string): Act
   return { ok: true };
 }
 
-export function buyAnimal(s: GameState, ctx: Ctx, species: 'chicken' | 'cow', buildingId: string): ActionResult {
+export function buyAnimal(s: GameState, ctx: Ctx, species: 'chicken' | 'cow' | 'sheep', buildingId: string): ActionResult {
   const def = SPECIES[species];
   const b = s.buildings.find((v) => v.id === buildingId);
   if (!def || def.cost === null || !b || b.kind !== def.building) return { ok: false, reason: 'invalid' };
