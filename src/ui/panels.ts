@@ -1,10 +1,14 @@
-/** Building panel (trough, feeding, animals, upgrade) and animal panel (status, collect, treat, vet, sell). */
+/**
+ * Building panel (trough, feeding, animals, upgrade), animal panel (status, collect, treat, vet, sell) and
+ * processor panel (mill, dairy: load input, queue, progress, collect).
+ */
 import {
   animalStatus, callVet, capacity, collectProduct, fillTrough, giveTreat, troughCap, upgradeBuilding,
 } from '../core/animals';
-import { BREEDS, BUILDINGS, SPECIES, UPGRADE } from '../core/config';
+import { BREEDS, BUILDINGS, PROCESSORS, SPECIES, UPGRADE } from '../core/config';
 import { sellHorse } from '../core/horses';
-import type { BreedId, Building, CropId, GameState } from '../core/types';
+import { collectProcessor, loadProcessor } from '../core/processors';
+import type { BreedId, Building, CropId, GameState, ProcessorKind } from '../core/types';
 import type { GameController } from '../game/controller';
 import type { FarmScene } from '../game/FarmScene';
 import { statusIcon } from '../game/render/animalArt';
@@ -18,6 +22,7 @@ const FEED_STEPS = [[1, T.one], [5, T.five]] as const;
 export function openBuildingPanel(controller: GameController, scene: FarmScene, buildingId: string): void {
   const b0 = controller.state.buildings.find((v) => v.id === buildingId);
   if (!b0) return;
+  if (b0.kind in PROCESSORS) { openProcessorPanel(controller, scene, buildingId); return; }
   const m = openModal(T.building[b0.kind], `bld-${b0.kind}`);
   let feeding = false;
 
@@ -25,7 +30,6 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
     const s = controller.state;
     const b = s.buildings.find((v) => v.id === buildingId);
     const animals = s.animals.filter((a) => a.buildingId === buildingId).map((a) => [a.id, animalStatus(a), a.breed]);
-    // v2: Task 6/7 (mill/dairy have no upgrade cost; processor panel replaces this for them)
     const upCost = UPGRADE.cost[b0.kind] ?? Infinity;
     return JSON.stringify([feeding, b, animals, s.storage, s.level, s.coins >= upCost, s.ownedBreeds]);
   };
@@ -55,15 +59,73 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
 
     if (b.kind === 'stable') into.append(breedCollection(s));
 
-    if (!b.upgraded) {
+    const upCost = UPGRADE.cost[b.kind];
+    if (!b.upgraded && upCost !== undefined) {
       into.append(btn({
-        icon: 'icon-upgrade', label: T.upgrade, cls: 'wide-btn', sub: price(UPGRADE.cost[b.kind] ?? 0), // v2: Task 6/7
+        icon: 'icon-upgrade', label: T.upgrade, cls: 'wide-btn', sub: price(upCost),
         lockedAt: s.level < UPGRADE.level ? UPGRADE.level : undefined,
         onTap: () => { if (report(controller.act(upgradeBuilding, b.id), UPGRADE.level)) showToast(T.bought, 'good'); },
       }));
     }
   });
   m.onClose(view.stop);
+}
+
+const LOAD_STEPS = [[1, T.one, 'load-1'], [5, T.five, 'load-5']] as const;
+
+/**
+ * Mill / dairy. Built once and updated in place on every notify (no re-render), so a finger on a button or
+ * the progress bar never loses its node. "Włóż" 1 / 5 / Max portions (core clamps to queue room and stock).
+ */
+export function openProcessorPanel(controller: GameController, scene: FarmScene, buildingId: string): void {
+  void scene;
+  const b0 = controller.state.buildings.find((v) => v.id === buildingId);
+  if (!b0 || !(b0.kind in PROCESSORS)) return;
+  const def = PROCESSORS[b0.kind as ProcessorKind];
+  const m = openModal(T.building[b0.kind], `bld-${b0.kind}`);
+
+  const stock = el('span', 'row-count');
+  const queued = el('span', 'row-count');
+  const ready = el('span', 'row-count');
+  const fill = el('div', 'meter-fill');
+  const load = (n: number) => { report(controller.act(loadProcessor, buildingId, n)); };
+  const loadBtns = [
+    ...LOAD_STEPS.map(([n, label, cls]) => btn({ label, cls: `small ${cls}`, onTap: () => load(n) })),
+    btn({ label: T.max, cls: 'small load-max', onTap: () => load(def.queueCap) }),
+  ];
+  const take = btn({
+    icon: `icon-${def.output}`, label: T.take, cls: 'wide-btn proc-take',
+    onTap: () => { report(controller.act(collectProcessor, buildingId)); },
+  });
+
+  m.body.append(
+    // recipe: 3 x wheat -> 1 x flour, and how much input is in storage
+    el('div', 'row proc-input',
+      icon(itemIcon(def.input), 'row-icon'), el('span', '', T.times(def.inputQty)), el('span', 'proc-arrow', '→'),
+      icon(itemIcon(def.output), 'row-icon'), el('span', 'spacer'), icon(itemIcon(def.input), 'row-icon'), stock),
+    el('div', 'row proc-load', el('span', 'proc-label', T.load), el('span', 'spacer'), ...loadBtns),
+    el('div', 'row proc-queued', el('span', 'proc-label', T.queued), el('div', 'meter', fill), queued),
+    el('div', 'row proc-ready', el('span', 'proc-label', T.ready), icon(itemIcon(def.output), 'row-icon'), ready),
+    take,
+  );
+
+  const update = () => {
+    const s = controller.state;
+    const b = s.buildings.find((v) => v.id === buildingId);
+    if (!b?.proc) { m.close(); return; }
+    const p = b.proc;
+    const portions = Math.floor(s.storage[def.input] / def.inputQty);
+    const room = def.queueCap - p.queued;
+    stock.textContent = T.times(s.storage[def.input]);
+    queued.textContent = T.have(p.queued, def.queueCap);
+    ready.textContent = T.have(p.ready, def.readyCap);
+    fill.style.width = `${Math.round(Math.min(1, p.progressMs / def.ms) * 100)}%`;
+    // greyed when nothing would go in; still tappable so the toast explains why
+    for (const x of loadBtns) x.classList.toggle('disabled', portions < 1 || room < 1);
+    take.classList.toggle('disabled', p.ready <= 0);
+  };
+  update();
+  m.onClose(controller.subscribe(update));
 }
 
 const SPECIES_ICON: Record<Building['kind'], string> = {

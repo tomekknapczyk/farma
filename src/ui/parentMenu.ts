@@ -71,7 +71,11 @@ function openMenu(controller: GameController, debug: boolean): void {
       label: T.parent.save, cls: 'wide-btn',
       onTap: () => { void controller.exportSave().then((r) => { if (r === 'failed') showToast(T.parent.saveFailed, 'error'); }); },
     }),
-    btn({ label: T.parent.load, cls: 'wide-btn', onTap: () => input.click() }),
+    btn({
+      label: T.parent.load, cls: 'wide-btn',
+      // read-only (save from a newer game version): an import could never be stored, so don't pretend it worked
+      onTap: () => { if (controller.readOnly) showToast(T.updateGame, 'error'); else input.click(); },
+    }),
     input,
     newGameBox,
   );

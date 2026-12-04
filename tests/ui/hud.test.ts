@@ -38,6 +38,35 @@ describe('HUD storage bar', () => {
   });
 });
 
+describe('HUD storage bar by level', () => {
+  const icons = (root: HTMLElement) => [...root.querySelectorAll('.store-item')];
+  it('has 6 items on level 10 and 8 on level 11 (potato after the crops, wool after the products)', () => {
+    const { c, state, notify } = fakeController();
+    state.level = 10;
+    const root = document.createElement('div');
+    mountHud(root, c, () => {});
+    expect(icons(root)).toHaveLength(6);
+    const bar = root.querySelector('.pill.storage');
+    state.level = 11;
+    state.storage.wool = 2;
+    notify();
+    expect(root.querySelector('.pill.storage')).toBe(bar); // the bar itself stays (tap target)
+    const items = icons(root) as HTMLElement[];
+    expect(items).toHaveLength(8);
+    expect(items.map((i) => i.dataset.item)).toEqual(['wheat', 'carrot', 'corn', 'pumpkin', 'potato', 'egg', 'milk', 'wool']);
+    expect(items[7].textContent).toBe('2');
+    expect(items[7].classList.contains('zero')).toBe(false);
+  });
+
+  it('shows all 12 items on level 15', () => {
+    const { c, state } = fakeController();
+    state.level = 15;
+    const root = document.createElement('div');
+    mountHud(root, c, () => {});
+    expect(icons(root)).toHaveLength(12);
+  });
+});
+
 describe('HUD XP bar', () => {
   it('fills with a two-decimal width and updates when a gain crosses a 0.5% step', () => {
     const { c, state, notify } = fakeController();

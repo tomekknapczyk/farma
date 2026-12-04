@@ -8,7 +8,7 @@ import { isoToScreen, nearestZoomIndex, placementAnchor, screenToIso, TILE_H, TI
 import { DEPTH, FarmView, type ObjectTap } from './render/farmView';
 import { WeatherFx } from './render/weatherFx';
 
-export type Tool = 'hand' | 'plant' | 'water' | 'harvest' | 'tractor';
+export type Tool = 'hand' | 'plant' | 'water' | 'harvest' | 'tractor' | 'harvester';
 export type { ObjectTap };
 
 /**
@@ -383,7 +383,7 @@ export class FarmScene extends Phaser.Scene {
     }
   }
 
-  /** Ręka drag-to-collect: does a drag from screen point `p` start on a building with ready products? */
+  /** Ręka drag-to-collect: does a drag from screen point `p` start on a building with ready products (animals or a processor)? */
   private readyBuildingAt(p: Pt): boolean {
     const s = this.controller.state;
     const w = this.toWorld(p);
@@ -396,7 +396,9 @@ export class FarmScene extends Phaser.Scene {
       const occ = t ? tileOccupant(s, t.x, t.y) : null;
       if (occ?.kind === 'building') id = occ.building.id;
     }
-    return id !== undefined && s.animals.some((a) => a.buildingId === id && a.productReady);
+    if (id === undefined) return false;
+    if ((s.buildings.find((b) => b.id === id)?.proc?.ready ?? 0) > 0) return true;
+    return s.animals.some((a) => a.buildingId === id && a.productReady);
   }
 
   private dragOver(p: Pt): void {

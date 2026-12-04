@@ -1,14 +1,15 @@
 /** Top bar: coins, XP bar with level, storage (always visible), weather icon, season label. */
 import { xpProgress } from '../core/economy';
+import type { ItemId } from '../core/types';
 import { getSeasonInfo } from '../core/seasons';
 import { textureFor } from '../art/registry';
-import type { ItemId } from '../core/types';
 import type { GameController } from '../game/controller';
 import { T } from './copy';
 import { el } from './dom';
-import { icon, iconUrl, itemIcon } from './icons';
+import { icon, iconUrl, itemIcon, visibleItems } from './icons';
 
-const STORAGE_ITEMS: ItemId[] = ['wheat', 'carrot', 'corn', 'pumpkin', 'egg', 'milk'];
+/** More slots than this make the storage pill compact (smaller icons) so it still fits on an iPad. */
+const COMPACT_FROM = 9;
 
 /** `onStorageTap` opens the shop on the sell tab. Returns the coin pill (parent-menu hold target). */
 export function mountHud(root: HTMLElement, controller: GameController, onStorageTap: () => void): HTMLElement {
@@ -26,11 +27,22 @@ export function mountHud(root: HTMLElement, controller: GameController, onStorag
   store.type = 'button';
   store.setAttribute('aria-label', T.storage);
   store.addEventListener('click', (e) => { e.stopPropagation(); onStorageTap(); });
-  const counts = STORAGE_ITEMS.map((item) => {
-    const n = el('span', 'store-num');
-    store.append(el('span', 'store-item', icon(itemIcon(item), 'store-icon'), n));
-    return { item, n, slot: n.parentElement as HTMLElement, prev: -1 };
-  });
+  // slots are only rebuilt when the set of unlocked goods changes (level-up); the button node itself stays
+  let shown = '';
+  let counts: { item: ItemId; n: HTMLElement; slot: HTMLElement; prev: number }[] = [];
+  const syncSlots = (items: ItemId[]) => {
+    const k = items.join(',');
+    if (k === shown) return;
+    shown = k;
+    counts = items.map((item) => {
+      const n = el('span', 'store-num');
+      const slot = el('span', 'store-item', icon(itemIcon(item), 'store-icon'), n);
+      slot.dataset.item = item;
+      return { item, n, slot, prev: -1 };
+    });
+    store.replaceChildren(...counts.map((c) => c.slot));
+    store.classList.toggle('compact', items.length >= COMPACT_FROM);
+  };
   const bar = el('div', 'hud',
     coinPill,
     el('div', 'pill xp', icon('icon-star', 'hud-icon'), level, el('div', 'xp-bar', fill)),
@@ -47,9 +59,11 @@ export function mountHud(root: HTMLElement, controller: GameController, onStorag
     const info = getSeasonInfo(s.timeMs);
     const pct = (xp.current / xp.needed) * 100;
     const pctKey = Math.round(pct * 2) / 2; // render key changes every 0.5% of the bar; the fill itself is exact
-    const key = [s.coins, xp.level, pctKey, s.weather.kind, info.label, info.season, ...STORAGE_ITEMS.map((i) => s.storage[i])].join('|');
+    const items = visibleItems(s.level);
+    const key = [s.coins, xp.level, pctKey, s.weather.kind, info.label, info.season, ...items.map((i) => s.storage[i])].join('|');
     if (key === last) return;
     last = key;
+    syncSlots(items);
     coins.textContent = String(s.coins);
     level.textContent = String(xp.level);
     fill.style.width = `${pct.toFixed(2)}%`;
