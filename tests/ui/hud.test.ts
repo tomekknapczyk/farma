@@ -2,7 +2,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createInitialState } from '../../src/core/state';
 import type { GameController } from '../../src/game/controller';
+import { memoryStore } from '../../src/game/storage';
+import { T } from '../../src/ui/copy';
 import { mountHud } from '../../src/ui/hud';
+import { iconUrl } from '../../src/ui/icons';
 
 function fakeController() {
   const state = createInitialState(1);
@@ -79,5 +82,54 @@ describe('HUD XP bar', () => {
     state.xp = 19; // 12.666...% -> key 12.5, a new step, so it re-renders
     notify();
     expect(fill.style.width).toBe('12.67%');
+  });
+});
+
+describe('HUD music button', () => {
+  function fakeMusic(on: boolean) {
+    let enabled = on;
+    const m = {
+      unlock: vi.fn(), pause: vi.fn(), resume: vi.fn(), setSeason: vi.fn(),
+      setEnabled: vi.fn((v: boolean) => { enabled = v; }),
+      isEnabled: () => enabled,
+    };
+    return m;
+  }
+
+  it('shows the speaker state, toggles music on tap (unlocking audio) and saves farma.music', () => {
+    const { c } = fakeController();
+    const root = document.createElement('div');
+    const store = memoryStore();
+    const music = fakeMusic(true);
+    mountHud(root, c, () => {}, { music, store });
+    const b = root.querySelector('button.music') as HTMLButtonElement;
+    expect(b).not.toBeNull();
+    expect(b.getAttribute('aria-label')).toBe(T.music);
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+    const img = b.querySelector('img') as HTMLImageElement;
+    expect(img.src).toBe(iconUrl('icon-music-on'));
+
+    b.click();
+    expect(music.unlock).toHaveBeenCalled();
+    expect(music.setEnabled).toHaveBeenLastCalledWith(false);
+    expect(store.getItem('farma.music')).toBe('off');
+    expect(b.querySelector('img')).toBe(img); // same node, only the picture changes
+    expect(img.src).toBe(iconUrl('icon-music-off'));
+    expect(b.getAttribute('aria-pressed')).toBe('false');
+
+    b.click();
+    expect(music.setEnabled).toHaveBeenLastCalledWith(true);
+    expect(store.getItem('farma.music')).toBe('on');
+    expect(img.src).toBe(iconUrl('icon-music-on'));
+  });
+
+  it('starts with the off icon when music is off, and is absent without a music player', () => {
+    const { c } = fakeController();
+    const root = document.createElement('div');
+    mountHud(root, c, () => {}, { music: fakeMusic(false), store: memoryStore() });
+    expect((root.querySelector('button.music img') as HTMLImageElement).src).toBe(iconUrl('icon-music-off'));
+    const root2 = document.createElement('div');
+    mountHud(root2, c, () => {});
+    expect(root2.querySelector('button.music')).toBeNull();
   });
 });

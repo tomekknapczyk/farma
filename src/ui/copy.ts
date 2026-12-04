@@ -59,6 +59,7 @@ export const T = {
   buy: 'Kup',
   sell: 'Sprzedaj',
   storage: 'Magazyn',
+  music: 'Muzyka',
   feed: 'Nakarm',
   treat: 'Smakołyk',
   vet: 'Weterynarz',

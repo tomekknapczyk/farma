@@ -3,7 +3,9 @@ import { xpProgress } from '../core/economy';
 import type { ItemId } from '../core/types';
 import { getSeasonInfo } from '../core/seasons';
 import { textureFor } from '../art/registry';
+import { saveMusicPref, type Music } from '../audio/music';
 import type { GameController } from '../game/controller';
+import type { Store } from '../game/storage';
 import { T } from './copy';
 import { el } from './dom';
 import { icon, iconUrl, itemIcon, visibleItems } from './icons';
@@ -11,8 +13,11 @@ import { icon, iconUrl, itemIcon, visibleItems } from './icons';
 /** More slots than this make the storage pill compact (smaller icons) so it still fits on an iPad. */
 const COMPACT_FROM = 9;
 
-/** `onStorageTap` opens the shop on the sell tab. Returns the coin pill (parent-menu hold target). */
-export function mountHud(root: HTMLElement, controller: GameController, onStorageTap: () => void): HTMLElement {
+/** `onStorageTap` opens the shop on the sell tab; `sound` adds the speaker toggle. Returns the coin pill (parent-menu hold target). */
+export function mountHud(
+  root: HTMLElement, controller: GameController, onStorageTap: () => void,
+  sound?: { music: Music; store: Store },
+): HTMLElement {
   const coins = el('span', 'hud-num');
   const level = el('span', 'hud-level');
   const fill = el('div', 'xp-fill');
@@ -49,6 +54,7 @@ export function mountHud(root: HTMLElement, controller: GameController, onStorag
     store,
     el('div', 'spacer'),
     el('div', 'pill', weather, seasonIcon, season),
+    sound && musicButton(sound.music, sound.store),
   );
   root.append(bar);
 
@@ -86,4 +92,27 @@ export function mountHud(root: HTMLElement, controller: GameController, onStorag
   render();
   controller.subscribe(render);
   return coinPill;
+}
+
+/** Speaker toggle: unlocks audio (it is a gesture), switches music, remembers the choice in `farma.music`. */
+function musicButton(music: Music, store: Store): HTMLButtonElement {
+  const img = icon('icon-music-on', 'hud-icon');
+  const b = el('button', 'pill music', img);
+  b.type = 'button';
+  b.setAttribute('aria-label', T.music);
+  const show = () => {
+    const on = music.isEnabled();
+    img.src = iconUrl(on ? 'icon-music-on' : 'icon-music-off');
+    b.setAttribute('aria-pressed', String(on));
+  };
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    music.unlock();
+    const on = !music.isEnabled();
+    music.setEnabled(on);
+    saveMusicPref(store, on);
+    show();
+  });
+  show();
+  return b;
 }

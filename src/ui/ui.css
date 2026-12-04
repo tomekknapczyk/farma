@@ -135,6 +135,19 @@ html, body {
   color: inherit;
 }
 .pill.storage:active { transform: translateY(2px); }
+/* speaker toggle: a round 52 px button at the end of the top bar */
+.pill.music {
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  width: 52px;
+  min-width: 52px;
+  padding: 0;
+  justify-content: center;
+  font: inherit;
+  color: inherit;
+}
+.pill.music:active { transform: translateY(2px); }
 .store-item { display: inline-flex; align-items: center; gap: 2px; transition: opacity 0.2s; }
 .store-item.zero { opacity: 0.45; }
 .store-item.bump { animation: store-bump 0.35s ease-out; }
