@@ -66,6 +66,8 @@ Twarde wymaganie rodzica: **aktualizacja nie może zmienić istniejącego zapisu
 Liczby poniżej są **[do strojenia]** (symulacja; cel w 4.7).
 
 ### 4.1 Nowe rośliny
+
+_Liczby w tej sekcji: dostrojone symulacją 2026-12-04 (bez zmian względem założeń; bot używa tej treści)._
 | Roślina | Lvl | Pory sadzenia | Wzrost | Nasiona | Plon | Cena/szt. | XP | Pasza |
 |---|---|---|---|---|---|---|---|---|
 | Ziemniaki | 11 | wiosna, lato, jesień | 120 s | 12 | 6 | 10 | 4 | 1 |
@@ -75,11 +77,15 @@ Liczby poniżej są **[do strojenia]** (symulacja; cel w 4.7).
 Zasady jak w v1 (podlewanie, mały plon, pory roku, zima bez sadzenia).
 
 ### 4.2 Owce
+
+_Liczby w tej sekcji: dostrojone symulacją 2026-12-04 (bez zmian względem założeń; bot używa tej treści)._
 - Budynek **owczarnia** (2×2), lvl 11, koszt 250, pojemność 4 (po rozbudowie 8, koszt rozbudowy 350, rozbudowa od lvl 9 jak inne — czyli od razu dostępna).
 - Owca: koszt 120, pasza: pszenica lub ziemniaki (2 punkty na cykl), cykl 180 s, produkt **wełna** (cena 40, XP 4), młode 180 s, weterynarz 30.
 - Choroby, młode, smakołyki, koryto — dokładnie jak kury i krowy.
 
 ### 4.3 Przetwórnie: młyn i mleczarnia (nowa mechanika)
+
+_Liczby w tej sekcji: dostrojone symulacją 2026-12-04 (bez zmian względem założeń; bot używa tej treści)._
 - Budynki 2×2, stawiane jak inne: **młyn** lvl 12, koszt 800; **mleczarnia** lvl 13, koszt 1200. Bez zwierząt i koryta.
 - Panel przetwórni: „Włóż” przyjmuje surowiec w porcjach (1 / 5 / max porcji) do kolejki o pojemności **5 porcji**; przetwarzanie po jednej porcji; gotowe produkty czekają w budynku (max **10**), a nad budynkiem pojawia się ikona produktu. Stuknięcie (Ręka/Zbierz) lub przycisk w panelu odbiera wszystko do magazynu.
 - **Młyn:** 3 pszenicy → 1 **mąka**, 60 s, mąka 20 monet, XP 3 za odbiór sztuki.
@@ -87,21 +93,36 @@ Zasady jak w v1 (podlewanie, mały plon, pory roku, zima bez sadzenia).
 - Gdy bufor gotowych jest pełny, przetwarzanie stoi (nic nie przepada).
 
 ### 4.4 Nowe rasy koni
+
+_Liczby w tej sekcji: dostrojone symulacją 2026-12-04 (bez zmian względem założeń; bot używa tej treści)._
 - **Haflinger** (złocisty z jasną grzywą) lvl 14, koszt 1500, sprzedaż 1200.
 - **Appaloosa** (biała w ciemne cętki) lvl 14, koszt 2000, sprzedaż 1600.
 - Dziedziczenie, źrebaki, kolekcja ras jak w v1 (kolekcja ma teraz 5 ras).
 
 ### 4.5 Kombajn
+
+_Liczby w tej sekcji: dostrojone symulacją 2026-12-04 (bez zmian względem założeń; bot używa tej treści)._
 - Lvl 14, koszt 2500, kupowany raz (`hasHarvester`).
 - Narzędzie **Kombajn** w pasku narzędzi: stuknięcie zbiera wszystkie **gotowe** pola w kwadracie **3×3** wokół stukniętego kafelka (nie podlewa, nie sadzi). Traktor zostaje bez zmian.
 
 ### 4.6 Zamówienia
+
+_Liczby w tej sekcji: dostrojone symulacją 2026-12-04 (bez zmian względem założeń; bot używa tej treści)._
 - Od lvl 15 w pasku narzędzi przycisk **Zamówienia** (tablica). **[decyzja projektanta: przycisk, nie budynek]**
 - Na tablicy do **3** zamówień. Każde: 2–3 różne towary spośród **odblokowanych** (surowce i przetwory), ilości dopasowane do poziomu (np. 5–20 szt.), nagroda = **1,5 × wartość sprzedaży** monet + XP (= suma XP towarów, min. 10).
 - „Oddaj” działa, gdy wszystko jest w magazynie: zabiera towary, daje nagrodę. „Odrzuć” usuwa zamówienie. Puste miejsce uzupełnia się po **2 min**.
 - Zamówienia losowane z `rng` gry (deterministyczne przy `?seed`).
 
 ### 4.7 XP i tempo
+**Wynik strojenia (dostrojone symulacją 2026-12-04): `XP_SCALE_ABOVE_10 = 0.5`** (z 1; bez niego lvl 15 po ok. 1610 min). Bot 40 akcji/min, seed 1/2/3 — czasy w minutach gry:
+
+| Lvl | 2 | 3 | 6 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|
+| seed 1 | 6 | 15 | 98.2 | 555.8 | 628.8 | 703.7 | 839.7 | 931.9 | 1089.2 |
+| seed 2 | 6 | 15 | 98 | 545.6 | 620.4 | 694.4 | 831.2 | 922.9 | 1078.4 |
+| seed 3 | 6 | 15 | 97.8 | 562.4 | 636.9 | 706.7 | 844.6 | 937.6 | 1099.1 |
+
+Lvl 1–10 identyczne jak w v1; lvl 15 po ok. 18 h od nowej gry. Ceny, czasy i koszty z 4.1–4.6 bez zmian.
 - `xpToNext` dla poziomów 1–9 bez zmian (patrz 2). Kroki 10→15 liczone tą samą funkcją; jeśli symulacja tego wymaga, kroki **od 10 w górę** można przeskalować stałą, nigdy nie ruszając 1–9.
 - Cel symulacji (bot 40 akcji/min, seed 1–3): czasy lvl 2/3/6/10 jak dziś (±5%), **lvl 15 po ok. 15–20 h gry liczonych od nowej gry** (czyli ok. 6–11 h po lvl 10; ok. 1–2 sesje na poziom w 11–15). Funkcja bez zmian dałaby ok. 26 h, więc kroki od 10 w górę należy przeskalować w dół stałą `XP_SCALE_ABOVE_10`. **[decyzja projektanta]**
 - Kolejność zakupów bota rozszerzona o nowe budynki, owce, młyn, mleczarnię, kombajn; bot oddaje zamówienia, gdy ma towary.

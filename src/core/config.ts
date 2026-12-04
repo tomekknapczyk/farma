@@ -100,8 +100,8 @@ export const ORDERS = { level: 15, slots: 3, refillMs: 120000, rewardFactor: 1.5
 // harvest/collect XP live in CROPS[crop].xp / PRODUCTS[product].xp
 export const XP = { feed: 1, plant: 1, treat: 1, sellHorse: 10, buy: 5 };
 export const MAX_LEVEL = 15;
-/** Scales the steps from level 10 up (spec 4.7); levels 1-9 never change. Tuned by scripts/sim.ts (Task 5). */
-export const XP_SCALE_ABOVE_10 = 1;
+/** Scales the steps from level 10 up (spec 4.7); levels 1-9 never change. Tuned by scripts/sim.ts 2026-12-04: bot lvl 15 at ~1080-1100 min (seeds 1-3); scale 1 gave ~1610. */
+export const XP_SCALE_ABOVE_10 = 0.5;
 // retuned by scripts/sim.ts after the playtest (2026-11-15; tap-limited bot, 40 taps/min). Shape changed from
 // 500 * 1.45^(l-1) to 150 * l^1.8: small first step (level 2 in ~5 min), flatter later steps because the XP rate is
 // tap-capped (~60 xp/min). Tune 3 (2026-11-15): harvest/collect XP now scales with value (CROPS/PRODUCTS .xp), so
