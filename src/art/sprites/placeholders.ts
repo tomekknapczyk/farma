@@ -500,6 +500,27 @@ function icons(): PixelSprite[] {
 
 // ---------------------------------------------------------------------------------------------
 
-export const PLACEHOLDERS: Record<string, PixelSprite> = Object.fromEntries(
+const V1: Record<string, PixelSprite> = Object.fromEntries(
   [...tiles(), ...crops(), ...buildings(), ...props(), ...animals(), ...icons()].map((sp) => [sp.key, sp]),
 );
+
+/**
+ * v2 keys arrived after the placeholder stage (their real art is round 3), so their placeholder
+ * is a copy of a v1 one of the same kind: it only sets the reference size and the fallback look.
+ */
+const V2_ALIASES: Record<string, string> = {
+  ...Object.fromEntries(['potato', 'sunflower', 'strawberry'].flatMap((c) =>
+    [0, 1, 2, 3].map((n) => [`crop-${c}-${n}`, `crop-carrot-${n}`]))),
+  'bld-pen': 'bld-coop', 'bld-mill': 'bld-barn', 'bld-dairy': 'bld-barn', 'mill-sails': 'icon-star',
+  sheep: 'chicken', 'sheep-young': 'chicken-young',
+  'horse-haflinger': 'horse-pony', 'horse-appaloosa': 'horse-arabian',
+  'foal-haflinger': 'foal-pony', 'foal-appaloosa': 'foal-arabian',
+  harvester: 'tractor',
+  ...Object.fromEntries(['potato', 'sunflower', 'strawberry', 'wool', 'flour', 'cheese', 'orders', 'music-on', 'music-off']
+    .map((i) => [`icon-${i}`, 'icon-star'])),
+};
+
+export const PLACEHOLDERS: Record<string, PixelSprite> = {
+  ...V1,
+  ...Object.fromEntries(Object.entries(V2_ALIASES).map(([key, from]) => [key, { ...V1[from], key }])),
+};

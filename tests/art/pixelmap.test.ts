@@ -5,6 +5,7 @@ import { SPRITES, TEXTURE_KEYS, textureFor } from '../../src/art/registry';
 import { PALETTE } from '../../src/art/palette';
 import { ROUND1 } from '../../src/art/sprites/round1';
 import { ROUND2 } from '../../src/art/sprites/round2';
+import { ROUND3 } from '../../src/art/sprites/round3';
 
 describe('validateSprite', () => {
   it('reports rows of different length', () => {
@@ -62,15 +63,18 @@ describe('placeholders', () => {
  * picked by their actual width/height, so farmView needs no per-key maths:
  * - tree: taller round-1 crown;
  * - horses and foals: bigger so they read at zoom 2 (parent's request, round 2); the status icon
- *   follows the sprite height.
+ *   follows the sprite height. Round 3's haflinger and appaloosa use the same sizes on purpose
+ *   (same masks), so these patterns cover every breed;
+ * - mill sails: a separate 35x35 sprite turned about its centre (the hub on the mill cap).
  */
 const SIZE_OVERRIDES: [RegExp, [number, number]][] = [
   [/^tree$/, [24, 27]],
-  [/^horse-/, [24, 20]],
-  [/^foal-/, [20, 18]],
+  [/^horse-(pony|arabian|friesian|haflinger|appaloosa)$/, [24, 20]],
+  [/^foal-(pony|arabian|friesian|haflinger|appaloosa)$/, [20, 18]],
+  [/^mill-sails$/, [35, 35]],
 ];
 
-describe.each([['round 1', ROUND1], ['round 2', ROUND2]] as const)('%s art', (_name, ART) => {
+describe.each([['round 1', ROUND1], ['round 2', ROUND2], ['round 3', ROUND3]] as const)('%s art', (_name, ART) => {
   const size = (sp: { rows: string[] }) => [sp.rows[0].length, sp.rows.length];
 
   it('every sprite is valid, overrides a known key and uses only palette colours', () => {
@@ -102,12 +106,13 @@ describe.each([['round 1', ROUND1], ['round 2', ROUND2]] as const)('%s art', (_n
   });
 
   it('is what the registry serves (unless a later round overrides it)', () => {
-    const later = new Set(ART === ROUND1 ? ROUND2.map((sp) => sp.key) : []);
+    const rounds = [ROUND1, ROUND2, ROUND3];
+    const later = new Set(rounds.slice(rounds.indexOf(ART) + 1).flatMap((r) => r.map((sp) => sp.key)));
     for (const sp of ART) if (!later.has(sp.key)) expect(SPRITES[sp.key]).toBe(sp);
   });
 });
 
-describe('registry after round 2', () => {
+describe('registry after round 3', () => {
   it('serves art for every key and winter variants for outdoor objects', () => {
     for (const key of TEXTURE_KEYS) expect(SPRITES[key], key).toBeDefined();
     expect(textureFor('crop-wheat-3', 'winter')).toBe('crop-wheat-3@winter');
@@ -118,12 +123,16 @@ describe('registry after round 2', () => {
       'trough-empty', 'trough-low', 'trough-full', 'chicken', 'chicken-young', 'cow', 'cow-young', 'tree',
       ...['wheat', 'carrot', 'corn', 'pumpkin'].flatMap((c) => [0, 1, 2, 3].map((n) => `crop-${c}-${n}`)),
       ...['pony', 'arabian', 'friesian'].flatMap((b) => [`horse-${b}`, `foal-${b}`]),
+      // v2 (round 3); the mill sails turn, so they have no winter look
+      'bld-pen', 'bld-mill', 'bld-dairy', 'sheep', 'sheep-young',
+      ...['potato', 'sunflower', 'strawberry'].flatMap((c) => [0, 1, 2, 3].map((n) => `crop-${c}-${n}`)),
+      ...['haflinger', 'appaloosa'].flatMap((b) => [`horse-${b}`, `foal-${b}`]),
     ];
     for (const key of outdoor) expect(textureFor(key, 'winter'), key).toBe(`${key}@winter`);
   });
 
   it('no placeholder art is left: every placeholder key is overridden by a real art round', () => {
-    const real = new Set([...ROUND1, ...ROUND2].map((sp) => sp.key));
+    const real = new Set([...ROUND1, ...ROUND2, ...ROUND3].map((sp) => sp.key));
     const left = Object.keys(PLACEHOLDERS).filter((k) => !real.has(k));
     expect(left).toEqual([]);
   });

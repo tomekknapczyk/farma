@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { textureFor } from '../../art/registry';
 import { troughCap } from '../../core/animals';
-import { MAP_SIZE, PARCEL_LEVEL, PARCEL_SIZE } from '../../core/config';
+import { MILL_HUB } from '../../art/sprites/round3';
+import { BUILDINGS, MAP_SIZE, PARCEL_LEVEL, PARCEL_SIZE, PROCESSORS } from '../../core/config';
 import { cropStage, isReady } from '../../core/crops';
 import { isTileUnlocked, nextParcelCost, parcelAdjacent, parcelOf } from '../../core/map';
+import { processorStatus } from '../../core/processors';
 import { getSeasonInfo } from '../../core/seasons';
-import type { Animal, Building, GameState, Season } from '../../core/types';
+import type { Building, GameState, ProcessorKind, Season } from '../../core/types';
 import { isoToScreen } from '../iso';
 import { blendTint, currentTint, mulTint, snowAmount } from '../seasonFx';
 import { animalAnchors, type Anchor } from './animalAnchors';
@@ -39,8 +41,17 @@ const SNOW_ON_GROUND = 0.8;
 const SNOW_ON_LOCKED = 0.45; // lighter, so locked land stays darker than owned land in winter
 const FROST_ON_FIELD = 0.4;
 const DEPTH_SNOW = 1;
+const BUILDING_ICON_DY = 14; // processor product icon: bottom this far above the footprint's top corner
+const SAILS_TURN_MS = 2500; // one quarter turn of the mill sails (4-fold symmetric, so it loops seamlessly)
 
-interface BuildingView { bld: Phaser.GameObjects.Image; trough: Phaser.GameObjects.Image; roof: Phaser.GameObjects.Image }
+interface BuildingView {
+  bld: Phaser.GameObjects.Image;
+  roof: Phaser.GameObjects.Image; // winter overlay (fades with the snow)
+  trough: Phaser.GameObjects.Image | null; // buildings with animals only
+  icon: Phaser.GameObjects.Image | null; // processors: product ready to collect
+  sails: Phaser.GameObjects.Image | null; // mill only; turns while the mill works
+  spin: Phaser.Tweens.Tween | null;
+}
 interface LockView { img: Phaser.GameObjects.Image; price: Phaser.GameObjects.Text; coin: Phaser.GameObjects.Image; shown: number }
 
 interface AnimalView {
@@ -66,7 +77,10 @@ export class FarmView {
   // views keyed by state ids; rebuilt from scratch when the controller swaps the state (see ViewCache)
   private crops = new ViewCache<Phaser.GameObjects.Image>((img) => img.destroy());
   private waterIcons = new ViewCache<Phaser.GameObjects.Image>((img) => img.destroy());
-  private buildings = new ViewCache<BuildingView>((v) => { v.bld.destroy(); v.trough.destroy(); v.roof.destroy(); });
+  private buildings = new ViewCache<BuildingView>((v) => {
+    v.spin?.remove();
+    for (const img of [v.bld, v.roof, v.trough, v.icon, v.sails]) img?.destroy();
+  });
   private animals = new ViewCache<AnimalView>((v) => { v.sprite.destroy(); v.icon.destroy(); });
   private buildingById = new Map<string, Building>();
   /** Head positions of animals removed in the last refresh (a sold horse's gain float starts there). */
@@ -130,7 +144,7 @@ export class FarmView {
     for (const img of this.tiles) img.setTint(this.tint);
     for (const t of this.trees) t.img.setTint(this.treeTint());
     for (const img of this.crops.values()) img.setTint(this.tint);
-    for (const v of this.buildings.values()) { v.bld.setTint(this.tint); v.trough.setTint(this.tint); v.roof.setTint(this.tint); }
+    for (const v of this.buildings.values()) for (const img of [v.bld, v.trough, v.roof, v.sails]) img?.setTint(this.tint);
     for (const v of this.animals.values()) v.sprite.setTint(this.tint);
   }
 
@@ -283,25 +297,59 @@ export class FarmView {
   private refreshBuildings(s: GameState, season: Season): void {
     this.buildingById = new Map(s.buildings.map((b) => [b.id, b]));
     for (const b of s.buildings) {
-      const { sx, sy } = isoToScreen(b.x, b.y);
-      const fill = b.trough / troughCap(b);
-      const troughKey = textureFor(fill <= 0 ? 'trough-empty' : fill < 0.5 ? 'trough-low' : 'trough-full', season);
       let v = this.buildings.get(b.id);
       if (!v) {
-        const depth = objectDepth(b.x + 1, b.y + 1);
-        v = {
-          bld: this.scene.add.image(sx, sy + 32, `bld-${b.kind}`).setOrigin(0.5, 1).setDepth(depth).setTint(this.tint),
-          // sorted with the animals by foot y: animals standing behind the trough are drawn behind it
-          trough: this.scene.add.image(sx - 16, sy + TROUGH_FOOT_DY, troughKey).setOrigin(0.5, 1)
-            .setDepth(animalDepth(b, sy + TROUGH_FOOT_DY)).setTint(this.tint),
-          roof: this.scene.add.image(sx, sy + 32, textureFor(`bld-${b.kind}`, 'winter')).setOrigin(0.5, 1).setDepth(depth + 0.1)
-            .setTint(this.tint).setAlpha(this.snow).setVisible(this.snow > 0),
-        };
+        v = this.createBuilding(b, season);
         this.buildings.set(b.id, v);
       }
-      if (v.trough.texture.key !== troughKey) v.trough.setTexture(troughKey);
+      if (v.trough) {
+        const fill = b.trough / troughCap(b);
+        const troughKey = textureFor(fill <= 0 ? 'trough-empty' : fill < 0.5 ? 'trough-low' : 'trough-full', season);
+        if (v.trough.texture.key !== troughKey) v.trough.setTexture(troughKey);
+      }
+      if (v.icon) {
+        const status = processorStatus(b);
+        v.icon.setVisible(status === 'ready' || status === 'full');
+        // turning = still processing (queued input, room for output); 'ready' can be busy too
+        if (v.sails) this.spinSails(v, (b.proc?.queued ?? 0) > 0 && status !== 'full');
+      }
     }
     this.buildings.prune(new Set(this.buildingById.keys()));
+  }
+
+  private createBuilding(b: Building, season: Season): BuildingView {
+    const { sx, sy } = isoToScreen(b.x, b.y);
+    const depth = objectDepth(b.x + 1, b.y + 1);
+    const add = (x: number, y: number, key: string) => this.scene.add.image(x, y, key);
+    const proc = b.kind in PROCESSORS ? PROCESSORS[b.kind as ProcessorKind] : null;
+    return {
+      bld: add(sx, sy + 32, `bld-${b.kind}`).setOrigin(0.5, 1).setDepth(depth).setTint(this.tint),
+      roof: add(sx, sy + 32, textureFor(`bld-${b.kind}`, 'winter')).setOrigin(0.5, 1).setDepth(depth + 0.1)
+        .setTint(this.tint).setAlpha(this.snow).setVisible(this.snow > 0),
+      // sorted with the animals by foot y: animals standing behind the trough are drawn behind it
+      trough: BUILDINGS[b.kind].cap > 0
+        ? add(sx - 16, sy + TROUGH_FOOT_DY, textureFor('trough-empty', season)).setOrigin(0.5, 1)
+          .setDepth(animalDepth(b, sy + TROUGH_FOOT_DY)).setTint(this.tint)
+        : null,
+      icon: proc ? add(sx, sy - BUILDING_ICON_DY, `icon-${proc.output}`).setOrigin(0.5, 1).setDepth(DEPTH.icon).setVisible(false) : null,
+      // sails turn about the hub pixel centre on the cap (body sprite top-left = sx - 32, sy - 16)
+      sails: b.kind === 'mill'
+        ? add(sx - 32 + MILL_HUB.x + 0.5, sy - 16 + MILL_HUB.y + 0.5, 'mill-sails').setDepth(depth + 0.2).setTint(this.tint)
+        : null,
+      spin: null,
+    };
+  }
+
+  /** Mill sails turn while it works (one looping tween, created on start, removed on stop). */
+  private spinSails(v: BuildingView, on: boolean): void {
+    if (!v.sails || on === (v.spin !== null)) return;
+    if (on) {
+      v.spin = this.scene.tweens.add({ targets: v.sails, angle: { from: 0, to: -90 }, duration: SAILS_TURN_MS, repeat: -1 });
+    } else {
+      v.spin?.remove();
+      v.spin = null;
+      v.sails.setAngle(0); // rest in the pixel-exact "+" pose
+    }
   }
 
   private refreshAnimals(s: GameState, season: Season): void {

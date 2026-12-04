@@ -68,7 +68,7 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
 
 const SPECIES_ICON: Record<Building['kind'], string> = {
   coop: 'chicken', barn: 'cow', stable: 'horse-pony',
-  pen: 'chicken', mill: 'chicken', dairy: 'chicken', // v2: Task 6/7 (placeholder textures)
+  pen: 'sheep', mill: 'icon-flour', dairy: 'icon-cheese',
 };
 
 function feedChooser(controller: GameController, b: Building): HTMLElement {

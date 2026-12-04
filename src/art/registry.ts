@@ -5,22 +5,24 @@ import type { PixelSprite } from './pixelmap';
 import { PLACEHOLDERS } from './sprites/placeholders';
 import { ROUND1 } from './sprites/round1';
 import { ROUND2 } from './sprites/round2';
+import { ROUND3 } from './sprites/round3';
 
-const CROPS = ['wheat', 'carrot', 'corn', 'pumpkin'];
-const BREEDS = ['pony', 'arabian', 'friesian'];
+const CROPS = ['wheat', 'carrot', 'corn', 'pumpkin', 'potato', 'sunflower', 'strawberry'];
+const BREEDS = ['pony', 'arabian', 'friesian', 'haflinger', 'appaloosa'];
 
 export const TEXTURE_KEYS: readonly string[] = [
   'tile-grass', 'tile-locked', 'field-dry', 'field-wet',
   ...CROPS.flatMap((c) => [0, 1, 2, 3].map((n) => `crop-${c}-${n}`)),
-  'bld-coop', 'bld-barn', 'bld-stable',
+  'bld-coop', 'bld-barn', 'bld-stable', 'bld-pen', 'bld-mill', 'bld-dairy', 'mill-sails',
   'trough-empty', 'trough-low', 'trough-full',
-  'chicken', 'chicken-young', 'cow', 'cow-young',
+  'chicken', 'chicken-young', 'cow', 'cow-young', 'sheep', 'sheep-young',
   ...BREEDS.map((b) => `horse-${b}`),
   ...BREEDS.map((b) => `foal-${b}`),
-  'tractor', 'tree',
+  'tractor', 'harvester', 'tree',
   ...['water', 'sick', 'egg', 'milk', 'heart', 'hungry', 'lock'].map((i) => `icon-${i}`),
+  ...['potato', 'sunflower', 'strawberry', 'wool', 'flour', 'cheese'].map((i) => `icon-${i}`),
   // UI icons (DOM overlay)
-  ...['coin', 'star', 'sun', 'rain', 'heat', 'snow', 'hand', 'seed', 'sickle', 'shop', 'parcel', 'upgrade']
+  ...['coin', 'star', 'sun', 'rain', 'heat', 'snow', 'hand', 'seed', 'sickle', 'shop', 'parcel', 'upgrade', 'orders', 'music-on', 'music-off']
     .map((i) => `icon-${i}`),
 ];
 
@@ -29,6 +31,7 @@ export const SPRITES: Record<string, PixelSprite> = {
   ...PLACEHOLDERS,
   ...Object.fromEntries(ROUND1.map((sp) => [sp.key, sp])),
   ...Object.fromEntries(ROUND2.map((sp) => [sp.key, sp])),
+  ...Object.fromEntries(ROUND3.map((sp) => [sp.key, sp])),
 };
 
 /** Every key that has art: all sprites (incl. seasonal `key@season` variants) plus manifest PNGs. */

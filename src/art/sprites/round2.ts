@@ -14,7 +14,7 @@ import { CHICK, CHICKEN, CLUMPS, details, diamond, TREE, treeWinter } from './ro
 // marking, N muzzle, F hoof, k eye.
 // ---------------------------------------------------------------------------------------------
 
-const HORSE_MASK = [
+export const HORSE_MASK = [
   '........................',
   '......H.H...............',
   '.....HHHHM..............',
@@ -61,7 +61,7 @@ const FRIESIAN_MASK = [
   '........................',
 ];
 
-const FOAL_MASK = [
+export const FOAL_MASK = [
   '....................',
   '.....HH.............',
   '....HHHM............',
@@ -82,7 +82,7 @@ const FOAL_MASK = [
   '....................',
 ];
 
-interface Breed { H: Mat; h: Mat; M: Mat; W: Mat | string; N: Mat | string; F: Mat; S: string }
+export interface Breed { H: Mat; h: Mat; M: Mat; W: Mat | string; N: Mat | string; F: Mat; S: string }
 
 const BREEDS: Record<string, Breed> = {
   // brown pony with a cream mane (as in round 1)
@@ -118,7 +118,7 @@ const BREEDS: Record<string, Breed> = {
 };
 
 /** Winter: a horse blanket over the barrel (coat pixels in the box become K, the bottom row trim T). */
-function blanketMask(mask: string[], top: number, bottom: number, x0: number, x1: number): string[] {
+export function blanketMask(mask: string[], top: number, bottom: number, x0: number, x1: number): string[] {
   return mask.map((row, y) => [...row].map((ch, x) => {
     if (y < top || y > bottom || x < x0 || x > x1 || (ch !== 'H' && ch !== 'S')) return ch;
     return y === bottom ? 'T' : 'K';
@@ -130,7 +130,7 @@ const BLANKETS: Record<string, Mat> = {
   arabian: { fill: 'l', light: 'L', shade: 'u', line: 'i' },
   friesian: { fill: 'd', light: 'g', shade: 'D', line: 'c' },
 };
-const TRIM: Mat = { fill: 's', light: 's', shade: 't', line: 'B' };
+export const TRIM: Mat = { fill: 's', light: 's', shade: 't', line: 'B' };
 
 function horseSprites(): PixelSprite[] {
   const out: PixelSprite[] = [];
@@ -346,7 +346,7 @@ const PUMPKIN: string[][] = [
 const PUMPKIN_LEAF = ['.GG.', 'GggG', 'gDgD', '.DD.'];
 const PUMPKIN_SPOTS: [number, number][] = [[16, 13], [8, 17], [24, 17], [16, 21]];
 
-function crop(name: string, stage: number, stamps: string[][], spots: [number, number][], winter: boolean): PixelSprite {
+export function crop(name: string, stage: number, stamps: string[][], spots: [number, number][], winter: boolean): PixelSprite {
   const g = grid(32, 24);
   const snow = (src: string[]) => (winter && stage > 0 ? snowCap(src, 'w', '') : src);
   if (name === 'pumpkin' && stage === 3) {
@@ -374,14 +374,14 @@ function cropSprites(): PixelSprite[] {
 // a roof over the shaded right wall, outline in a darker shade of each material.
 // ---------------------------------------------------------------------------------------------
 
-const lowerL = (x: number): number => 32 + Math.floor((x - 4) / 2); // front-left wall bottom, x 4..31
-const lowerR = (x: number): number => 46 - Math.floor((x - 32) / 2); // right wall bottom, x 32..60
-const APEX_X = 18;
+export const lowerL = (x: number): number => 32 + Math.floor((x - 4) / 2); // front-left wall bottom, x 4..31
+export const lowerR = (x: number): number => 46 - Math.floor((x - 32) / 2); // right wall bottom, x 32..60
+export const APEX_X = 18;
 const RIDGE: [number, number] = [29, -15]; // ridge direction, along the building depth
 
-interface RoofLook { face: string; line: string; ridge: string; trim: string; under: string; outline: string; plane2?: string }
+export interface RoofLook { face: string; line: string; ridge: string; trim: string; under: string; outline: string; plane2?: string }
 
-interface BuildingSpec {
+export interface BuildingSpec {
   wallH: number;
   /** Gable height above the wall top at distance d (0..14) from the apex column. */
   gable: (d: number) => number;
@@ -394,7 +394,7 @@ interface BuildingSpec {
 }
 
 /** Helpers that place stamps on the walls, sheared to follow the iso slope of the wall. */
-interface Details {
+export interface Details {
   g: Grid;
   /** Stamp on the front wall; its bottom row sits `lift` px above the ground at every column. */
   front: (x0: number, lift: number, src: string[]) => void;
@@ -412,7 +412,7 @@ function shear(g: Grid, lower: (x: number) => number, x0: number, lift: number, 
   });
 }
 
-function building(key: string, spec: BuildingSpec, roof: RoofLook, winter: boolean): PixelSprite {
+export function building(key: string, spec: BuildingSpec, roof: RoofLook, winter: boolean): PixelSprite {
   const W = 64;
   const H = 48;
   const g = grid(W, H);
@@ -495,10 +495,10 @@ function building(key: string, spec: BuildingSpec, roof: RoofLook, winter: boole
   return sprite(key, g);
 }
 
-const SNOW_ROOF: RoofLook = { face: 'w', plane2: 'w', line: 'P', ridge: 'w', trim: 'w', under: 'P', outline: 'E' };
+export const SNOW_ROOF: RoofLook = { face: 'w', plane2: 'w', line: 'P', ridge: 'w', trim: 'w', under: 'P', outline: 'E' };
 
 /** Double door with a frame, a centre post and an X brace on each leaf. */
-function barnDoor(w: number, h: number, frame: string, leaf: string, brace: string): string[] {
+export function barnDoor(w: number, h: number, frame: string, leaf: string, brace: string): string[] {
   const out: string[] = [];
   const mid = Math.floor(w / 2);
   for (let y = 0; y < h; y++) {

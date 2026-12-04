@@ -36,8 +36,9 @@ export function icon(key: string, cls = '', scale = 3): HTMLImageElement {
   return img;
 }
 
+/** Products and the v2 crops have their own icon; the v1 crops show their ripe plant. */
 export function itemIcon(item: ItemId): string {
-  return item === 'egg' || item === 'milk' ? `icon-${item}` : `crop-${item}-3`;
+  return SPRITES[`icon-${item}`] ? `icon-${item}` : `crop-${item}-3`;
 }
 
 export { animalTexture as animalIcon } from '../game/render/animalArt';
