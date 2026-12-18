@@ -147,7 +147,7 @@ export const MAX_HEARTS = 3;
 export const HORSE_NAME_MAX = 12;
 
 /** Jumping training at the arena (spec 4.3): skill += clean jumps, xp = xpBase + clean jumps. */
-export const TRAINING = { fences: 8, restMs: 3_000_000, happinessCost: 0.5, xpBase: 0 };
+export const TRAINING = { fences: 8, restMs: 900_000, happinessCost: 0.5, xpBase: 0 };
 /** Skill points needed for 0..5 stars. */
 export const SKILL_STARS = [0, 10, 25, 45, 70, 100];
 

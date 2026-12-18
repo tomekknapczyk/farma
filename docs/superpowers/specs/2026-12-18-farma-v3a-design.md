@@ -66,7 +66,7 @@ Oznaczenia: **[ustalone]** decyzja rodzica, **[decyzja projektanta]** propozycja
 - Panel ujeżdżalni: wybór konia (dorosły, zdrowy, nie zmęczony) → „Trening”.
 - **Mini-gra „Skoki”** (pełny ekran, widok z boku w stylu pikselowym gry): koń biegnie sam w prawo, nadjeżdżają przeszkody; **stuknięcie = skok**. Przejazd treningowy: **8 przeszkód**, ok. 30 s. Strącenie przeszkody: przeszkoda się przewraca, koń biegnie dalej (bez upadków). Wynik: liczba czystych skoków.
 - Umiejętność konia: `skill` w punktach, **gwiazdki 0–5** (progi np. 0, 10, 25, 45, 70, 100 **[do strojenia]**). Trening dodaje punkty = liczba czystych skoków. Wyższe gwiazdki: koń skacze wyżej i dłużej (łatwiejsze wyczucie momentu skoku).
-- Trening męczy: po treningu koń odpoczywa **50 min** (dostrojone symulacją 2026-12-18; było 10), a zadowolenie spada o 0,5 serca (zachęca do pielęgnacji). XP za trening: liczba czystych skoków (dostrojone symulacją 2026-12-18; było 3 + skoki).
+- Trening męczy: po treningu koń odpoczywa **15 min** (dostrojone symulacją 2026-12-18; było 10), a zadowolenie spada o 0,5 serca (zachęca do pielęgnacji). XP za trening: liczba czystych skoków (dostrojone symulacją 2026-12-18; było 3 + skoki).
 - Mini-gra pauzuje się, gdy karta jest ukryta; czas farmy w tle płynie normalnie po wyjściu z mini-gry (podczas mini-gry farma stoi). **[decyzja projektanta]**
 
 ### 4.4 Zawody i rozety **[ustalone]**
@@ -95,9 +95,9 @@ Oznaczenia: **[ustalone]** decyzja rodzica, **[decyzja projektanta]** propozycja
 Ujeżdżalnia (+`@winter`), mini-gra: tło łąki i trybun w 4 porach roku, konie z boku (5 ras, klatki biegu i skoku), przeszkody (stacjonata, okser, przewracająca się belka), nakładki strojów pasujące do wszystkich ras (mapa i widok z boku), ikony: szczotka, kopyto, serce (pełne/połówka/puste), gwiazdka umiejętności, rozety (złota/srebrna/brązowa), puchar, ikona targu, ikona strojów.
 
 ## 7. Tempo
-Zajęcia z końmi dają XP, więc symulacja (bot 40 akcji/min) z **pełną stajnią (3 konie, po rozbudowie 6)**: pielęgnacja każdego konia i trening każdego co przerwę, zawody raz na porę roku. Czasy lvl 2/3/6/10/15 nie mogą spaść o więcej niż **10%** względem v2. Jeśli spadają — zmniejszyć XP za konie (nie progi).
+Zajęcia z końmi dają XP, więc symulacja (bot 40 akcji/min) z **pełną stajnią (3 konie, po rozbudowie 6)**: pielęgnacja każdego konia i trening każdego co przerwę, zawody raz na porę roku. Czasy lvl 2/3/6 nie mogą spaść o więcej niż **10%** względem v2; **złagodzone przez prowadzącego:** lvl 10 i lvl 15 nie krócej niż **80%** v2 (≥ 445 / ≥ 870 min). Powód: kupowanie paszy na targu (dodane na prośbę) samo skraca czas o ok. 10%, a krótka przerwa treningu (15 min) wybrana dla córki, bo trening to jej główne zajęcie. Jeśli spadają — zmniejszyć XP za konie (nie progi).
 
-**Wynik strojenia (dostrojone symulacją 2026-12-18, seedy 1–3, 20 h):** lvl 2/3/6/10/15 = 6 / 15 / ~98 / ~500–522 / ~949–967 min (v2: 6 / 15 / ~98 / ~556 / ~1080). Bot kupuje paszę na targu, gdy brak jej w magazynie (samo to, bez koni, daje ok. 521 / 974 min — zimą zwierzęta nie głodują), więc część różnicy nie pochodzi od koni. XP z koni bez dostrojenia: lvl 10 ≈ 428–482, lvl 15 ≈ 824–906 min.
+**Wynik strojenia (dostrojone symulacją 2026-12-18, seedy 1–3, 20 h, przerwa treningu 15 min):** lvl 2/3/6/10/15 = 6 / 15 / ~98–99 / 452–478 / 889–920 min (v2: 6 / 15 / ~98 / ~556 / ~1080). Sam targ z paszą (bez koni) daje ok. 521 / 974 min. XP: szczotka 1, kopyta 1, trening = czyste skoki, nagrody XP 10/6/3, reszta 2.
 
 ## 8. Wdrożenie
 Gałąź `feat/farma-v3a`; strojenie w osobnej kopii; na `main` dopiero po recenzji całości, teście migracji i po „Zapisz kopię” na iPadzie.
