@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildBuilding } from '../../src/core/animals';
 import { SEASON_MS, TRANSITION_MS, TRAINING, COMPETITION } from '../../src/core/config';
 import { canTrain, currentCompetition, finishCompetition, finishTraining, startCompetition, starsOf } from '../../src/core/arena';
-import { heartsOf } from '../../src/core/horsecare';
+import { brushHorse, heartsOf } from '../../src/core/horsecare';
+import { tick } from '../../src/core/tick';
 import { newHorseFields } from '../../src/core/state';
 import { ctx, expectUnchanged, newTestState } from '../../src/core/testutil';
 import type { Animal, GameState } from '../../src/core/types';
@@ -175,6 +176,29 @@ describe('competitions', () => {
     expect(out.rivals.map((v) => Math.round(v * 10) / 10)).toEqual([6, 7.5, 7, 8.7]);
     expect(r).toEqual({ ok: true, n: 1 + out.rivals.filter((v) => v > out.score).length });
     expect(r).toEqual({ ok: true, n: 2 });
+  });
+  it('full-hearts bonus is reachable: brush to 3 hearts, a minute-long run, finish', () => {
+    const s = farm();
+    const a = addHorse(s, { skill: 0, happiness: 2 });
+    brushHorse(s, ctx(), 'h1');
+    // rivals in [6, 9]: rng 0 -> 6 each; 5 clean + 0 stars + 0.5 full hearts = 5.5 < 6 -> place 5 without the bonus
+    const c = ctx([0]);
+    startCompetition(s, c, 'h1');
+    tick(s, ctx(), 60_000); // the run takes real time
+    expect(a.happiness!).toBeLessThan(3);
+    expect(heartsOf(a)).toBe(3);
+    const out = { score: 0, rivals: [] as number[] };
+    finishCompetition(s, c, 'h1', 5, out);
+    expect(out.score).toBe(5 + COMPETITION.fullHeartsBonus);
+  });
+  it('no full-hearts bonus below 3 shown hearts', () => {
+    const s = farm();
+    addHorse(s, { skill: 0, happiness: 2.5 });
+    const c = ctx([0]);
+    startCompetition(s, c, 'h1');
+    const out = { score: 0, rivals: [] as number[] };
+    finishCompetition(s, c, 'h1', 5, out);
+    expect(out.score).toBe(5);
   });
   it('is deterministic for a given rng sequence', () => {
     const run = () => {

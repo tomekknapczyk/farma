@@ -1,5 +1,6 @@
-import { COMPETITION, SEASON_MS, SKILL_STARS, TRAINING, TRANSITION_MS } from './config';
+import { COMPETITION, MAX_HEARTS, SEASON_MS, SKILL_STARS, TRAINING, TRANSITION_MS } from './config';
 import { addXp } from './economy';
+import { heartsOf } from './horsecare';
 import { getSeasonInfo } from './seasons';
 import { newId } from './state';
 import type { ActionResult, Animal, Ctx, GameState, Season } from './types';
@@ -85,7 +86,7 @@ export function finishCompetition(
   if (!comp || comp.done || !a || a.species !== 'horse') return { ok: false, reason: 'invalid' };
   const held = s.trophies.length;
   const score = clampClean(clean, COMPETITION.fences) + COMPETITION.starBonus * starsOf(a)
-    + ((a.happiness ?? 0) >= 3 ? COMPETITION.fullHeartsBonus : 0);
+    + (heartsOf(a) >= MAX_HEARTS ? COMPETITION.fullHeartsBonus : 0);
   const lo = Math.min(6 + held, 9), hi = Math.min(9 + held, 12);
   let place = 1;
   const rivals: number[] = [];

@@ -20,16 +20,30 @@ export function suggestName(s: GameState, rng: Rng): string {
   return pool[Math.min(Math.floor(rng.next() * pool.length), pool.length - 1)];
 }
 
-/** Hearts shown to the player: happiness rounded down to halves. */
+/** Float noise below this never shows an extra half heart (e.g. 2 + 1e-12 shows 2). */
+const HEART_EPS = 1e-9;
+
+/**
+ * Hearts shown to the player, 0..MAX_HEARTS in halves: happiness rounded UP to halves, so a heart stays on
+ * screen until it has fully worn off (brushed to 3 -> 3 hearts for the next 10 game minutes) and 0 means
+ * truly 0. The single source of hearts for every rule: display, sad icon, birth boost, sale price,
+ * competition bonus and care XP.
+ */
 export function heartsOf(a: Animal): number {
-  return Math.floor((a.happiness ?? 0) * 2) / 2;
+  const h = Math.ceil((a.happiness ?? 0) * 2 - HEART_EPS) / 2;
+  return Math.min(MAX_HEARTS, Math.max(0, h));
 }
 
-/** Born on farm: base * (1 + salePerHeart * full hearts); bought: base price (no buy-brush-sell loop). */
+/** Full hearts shown (0..3): what the sale price and the competition bonus count. */
+export function fullHeartsOf(a: Animal): number {
+  return Math.floor(heartsOf(a));
+}
+
+/** Born on farm: base * (1 + salePerHeart * full hearts shown); bought: base price (no buy-brush-sell loop). */
 export function horseSalePrice(a: Animal): number {
   const base = BREEDS[a.breed as keyof typeof BREEDS].sale;
   if (!a.bornOnFarm) return base;
-  return Math.round(base * (1 + HORSE_CARE.salePerHeart * Math.floor(a.happiness ?? 0)));
+  return Math.round(base * (1 + HORSE_CARE.salePerHeart * fullHeartsOf(a)));
 }
 
 function findHorse(s: GameState, id: string): Animal | undefined {
@@ -53,10 +67,10 @@ function care(s: GameState, ctx: Ctx, horseId: string, kind: 'brush' | 'hooves')
   if (s.timeMs < a.careAtMs[kind]) return { ok: false, reason: 'not-ready' };
   const hearts = kind === 'brush' ? HORSE_CARE.brushHearts : HORSE_CARE.hoovesHearts;
   const cooldown = kind === 'brush' ? HORSE_CARE.brushCooldownMs : HORSE_CARE.hoovesCooldownMs;
-  const before = a.happiness ?? 0;
-  a.happiness = Math.min(MAX_HEARTS, before + hearts);
+  const shownBefore = heartsOf(a);
+  a.happiness = Math.min(MAX_HEARTS, (a.happiness ?? 0) + hearts);
   a.careAtMs[kind] = s.timeMs + cooldown;
-  if (a.happiness > before) addXp(s, ctx, XP[kind]);
+  if (heartsOf(a) > shownBefore) addXp(s, ctx, XP[kind]); // XP when the shown hearts go up
   return { ok: true };
 }
 

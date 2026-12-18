@@ -54,7 +54,9 @@ describe('horse gear and mood (render helpers)', () => {
   });
 
   it('a horse at 0 hearts shows the sad icon; sick and hungry win over it', () => {
-    expect(statusIcon(horse({ happiness: 0.4 }))).toBe('icon-sad');
+    expect(statusIcon(horse({ happiness: 0 }))).toBe('icon-sad');
+    expect(statusIcon(horse({ happiness: 0.4 }))).toBeNull(); // still shows half a heart
+    expect(statusIcon(horse({ happiness: 0.0001 }))).toBeNull();
     expect(statusIcon(horse({ happiness: 0.5 }))).toBeNull();
     expect(statusIcon(horse({ happiness: 0, sick: true }))).toBe('icon-sick');
   });

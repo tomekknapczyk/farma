@@ -101,6 +101,17 @@ describe('care', () => {
     expect(brushHorse(s, c, 'h1')).toEqual({ ok: true });
     expect(a.happiness).toBe(3);
   });
+  it('XP only when the shown hearts go up', () => {
+    const s = farm();
+    const a = addHorse(s, 'h1', { happiness: 2.9 }); // shows 3
+    expect(brushHorse(s, ctx(), 'h1')).toEqual({ ok: true });
+    expect(a.happiness).toBe(3);
+    expect(s.xp).toBe(0);
+    const b = addHorse(s, 'h2', { happiness: 2.4 }); // shows 2.5 -> 3
+    cleanHooves(s, ctx(), 'h2');
+    expect(heartsOf(b)).toBe(3);
+    expect(s.xp).toBe(XP.hooves);
+  });
   it('at 3 hearts brushing works but gives no XP', () => {
     const s = farm();
     const a = addHorse(s, 'h1', { happiness: 3 });
@@ -160,10 +171,39 @@ describe('care', () => {
 });
 
 describe('hearts, price, rename', () => {
-  it('heartsOf rounds down to 0.5', () => {
-    expect(heartsOf({ happiness: 1.74 } as Animal)).toBe(1.5);
+  it('heartsOf rounds up to 0.5 (a heart shows until it is fully gone), clamped 0..3', () => {
+    expect(heartsOf({ happiness: 1.74 } as Animal)).toBe(2);
+    expect(heartsOf({ happiness: 1.5 } as Animal)).toBe(1.5);
+    expect(heartsOf({ happiness: 1.01 } as Animal)).toBe(1.5);
+    expect(heartsOf({ happiness: 2.99917 } as Animal)).toBe(3);
     expect(heartsOf({ happiness: 3 } as Animal)).toBe(3);
+    expect(heartsOf({ happiness: 0.0001 } as Animal)).toBe(0.5);
+    expect(heartsOf({ happiness: 0 } as Animal)).toBe(0);
+    expect(heartsOf({ happiness: 7 } as Animal)).toBe(3);
+    expect(heartsOf({ happiness: -1 } as Animal)).toBe(0);
     expect(heartsOf({} as Animal)).toBe(0);
+    // float noise just above a half step does not show an extra half heart
+    expect(heartsOf({ happiness: 2 + 1e-12 } as Animal)).toBe(2);
+  });
+  it('brushed to 3 hearts still shows 3 hearts a second (and a few minutes) later', () => {
+    const s = farm();
+    const a = addHorse(s, 'h1', { happiness: 2 });
+    brushHorse(s, ctx(), 'h1');
+    tick(s, ctx(), 1000);
+    expect(heartsOf(a)).toBe(3);
+    updateHorseCare(s, 8 * 60_000);
+    expect(heartsOf(a)).toBe(3);
+    updateHorseCare(s, 2 * 60_000); // 10 min + 1 s: half a heart gone
+    expect(heartsOf(a)).toBe(2.5);
+  });
+  it('sale price counts the shown full hearts: 3 shown hearts on a farm-born horse = +30% after decay', () => {
+    const s = farm();
+    const born = addHorse(s, 'f', { happiness: 3, bornOnFarm: true });
+    updateHorseCare(s, 60_000);
+    expect(heartsOf(born)).toBe(3);
+    expect(horseSalePrice(born)).toBe(Math.round(BREEDS.pony.sale * 1.3));
+    born.happiness = 2.2; // shows 2.5 -> 2 full hearts
+    expect(horseSalePrice(born)).toBe(Math.round(BREEDS.pony.sale * 1.2));
   });
   it('sale price: bought = base, born on farm = +10% per full heart', () => {
     const s = farm();
