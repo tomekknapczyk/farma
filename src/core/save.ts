@@ -137,18 +137,18 @@ function validAnimal(a: unknown, buildingIds: Set<string>): boolean {
 export const NAME_STORE_MAX = 64;
 const REPAIR_HAPPINESS = 2;
 
-/**
- * Cosmetic horse fields never discard a farm: a bad name, hearts value or outfit is repaired in place.
- * Name: non-string or blank -> defaultHorseName(id); longer than NAME_STORE_MAX code points -> cut there (code points,
- * so a surrogate pair is never split). Hearts: non-finite -> 2, else clamped to 0..MAX_HEARTS. Outfit: not an object
- * -> empty; a slot holding unknown or wrong-slot gear -> null.
- */
 /** Cuts a stored name to NAME_STORE_MAX code points (never splits a surrogate pair). */
 function capName(name: string): string {
   const cps = [...name];
   return cps.length > NAME_STORE_MAX ? cps.slice(0, NAME_STORE_MAX).join('') : name;
 }
 
+/**
+ * Cosmetic horse fields never discard a farm: a bad name, hearts value or outfit is repaired in place.
+ * Name: non-string or blank -> defaultHorseName(id); longer than NAME_STORE_MAX code points -> cut there (code points,
+ * so a surrogate pair is never split). Hearts: non-finite -> 2, else clamped to 0..MAX_HEARTS. Outfit: not an object
+ * -> empty; a slot holding unknown or wrong-slot gear -> null.
+ */
 function repairHorse(a: Record<string, unknown>): void {
   const id = a.id as string;
   if (!isStr(a.name) || a.name.trim() === '') a.name = defaultHorseName(id);
