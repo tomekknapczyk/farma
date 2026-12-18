@@ -221,6 +221,24 @@ describe('FarmView', () => {
       expect(view.pick(c.sx + 8 + 2, c.sy - 5)).toEqual({ kind: 'worker', id: 'w1' }); // slop
     });
 
+    it('the worker tap target is at least 48 px at zoom 2 (24x24 world px), whatever the sprite size', () => {
+      const { scene, objs } = fakeScene();
+      const view = new FarmView(scene);
+      const s = createInitialState(1);
+      s.workers.push(worker('w1', 5, 6));
+      view.refresh(s, 0);
+      for (const o of objs) if (o.texture.key.startsWith('worker-')) { o.width = 12; o.height = 20; } // real sprite size
+      const c = isoToScreen(5.5, 6.5);
+      const w1 = { kind: 'worker', id: 'w1' };
+      expect(view.pick(c.sx - 11, c.sy - 10)).toEqual(w1);
+      expect(view.pick(c.sx + 11, c.sy - 10)).toEqual(w1);
+      expect(view.pick(c.sx, c.sy - 23)).toEqual(w1);
+      expect(view.pick(c.sx, c.sy + 1)).toEqual(w1);
+      expect(view.pick(c.sx - 16, c.sy - 10)?.kind).not.toBe('worker');
+      expect(view.pick(c.sx + 16, c.sy - 10)?.kind).not.toBe('worker');
+      expect(view.pick(c.sx, c.sy - 30)?.kind).not.toBe('worker');
+    });
+
     it('farmer fields carry a mark; in field-pick mode only the picked fields do', () => {
       const { scene, live } = fakeScene();
       const view = new FarmView(scene);

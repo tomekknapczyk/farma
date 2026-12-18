@@ -32,6 +32,8 @@ const WANDER_Y = 1.5;
 const TROUGH_FOOT_DY = 23; // trough bottom below the building's top corner
 /** Lock hit box around the lock centre (world px): 28x34 = 56x68 screen px at zoom 2, incl. the price. */
 const LOCK_HIT = { halfW: 14, top: 12, bottom: 22 };
+/** Worker hit box around the feet (world px): 26x27 = 52x54 screen px at zoom 2 (touch targets >= 48 px), over the 12x20 body. */
+const WORKER_HIT = { halfW: 13, top: 24, bottom: 3 };
 const LOCK_PRICE_DY = 13; // price line below the lock centre
 /**
  * Trees stand only on locked land and are dimmed a little so the owned land stays the focus.
@@ -260,8 +262,7 @@ export class FarmView {
     for (const [id, v] of this.workers) {
       const img = v.sprite;
       if (!img.visible) continue;
-      const inside = Math.abs(wx - img.x) <= img.width / 2 + ANIMAL_PICK_SLOP
-        && wy >= img.y - img.height - ANIMAL_PICK_SLOP && wy < img.y + ANIMAL_PICK_SLOP;
+      const inside = Math.abs(wx - img.x) <= WORKER_HIT.halfW && wy >= img.y - WORKER_HIT.top && wy <= img.y + WORKER_HIT.bottom;
       if (inside && (!best || img.depth > best.depth)) best = { tap: { kind: 'worker', id }, depth: img.depth };
     }
     for (const [id, v] of this.animals) {
