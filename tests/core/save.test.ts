@@ -154,6 +154,10 @@ describe('deserialize: enum and reference checks', () => {
   it('accepts the rich valid state', () => {
     expect(deserialize(serialize(richState()))).toEqual(richState());
   });
+  it('a repaired horse leaves the other animals untouched', () => {
+    const r = deserialize(broken((o) => { o.animals[0].name = 7; }))!;
+    expect(r.animals[1]).toEqual(richState().animals[1]);
+  });
   it('accepts a horse name with surrounding spaces when the trimmed name fits', () => {
     expect(deserialize(broken((o) => { o.animals[0].name = '  Kasztanka  '; }))).not.toBeNull();
   });
@@ -198,20 +202,9 @@ describe('deserialize: enum and reference checks', () => {
     ['v2 save missing a v2 storage key', (o: any) => { delete o.storage.wool; }],
     ['v2 save missing a v2 free seed key', (o: any) => { delete o.freeSeeds.potato; }],
     ['level above MAX_LEVEL', (o: any) => { o.level = 16; }],
-    ['v3 horse without a name', (o: any) => { delete o.animals[0].name; }],
-    ['v3 horse with a blank name', (o: any) => { o.animals[0].name = '   '; }],
-    ['v3 horse with a name over 12 characters', (o: any) => { o.animals[0].name = 'Bardzo długie imię'; }],
-    ['v3 horse name not a string', (o: any) => { o.animals[0].name = 7; }],
-    ['happiness above 3', (o: any) => { o.animals[0].happiness = 3.5; }],
-    ['happiness below 0', (o: any) => { o.animals[0].happiness = -0.5; }],
-    ['happiness missing', (o: any) => { delete o.animals[0].happiness; }],
     ['negative skill', (o: any) => { o.animals[0].skill = -1; }],
     ['careAtMs missing a key', (o: any) => { o.animals[0].careAtMs = { brush: 0 }; }],
     ['trainAtMs not a number', (o: any) => { o.animals[0].trainAtMs = null; }],
-    ['outfit missing', (o: any) => { delete o.animals[0].outfit; }],
-    ['outfit item in the wrong slot', (o: any) => { o.animals[0].outfit.blanket = 'saddle-red'; }],
-    ['outfit unknown item', (o: any) => { o.animals[0].outfit.ribbon = 'ribbon-plaid'; }],
-    ['outfit missing a slot', (o: any) => { delete o.animals[0].outfit.halter; }],
     ['rosettes missing', (o: any) => { delete o.rosettes; }],
     ['negative rosettes', (o: any) => { o.rosettes.gold = -1; }],
     ['trophies not an array', (o: any) => { o.trophies = null; }],
@@ -226,6 +219,64 @@ describe('deserialize: enum and reference checks', () => {
     ['duplicate ids', (o: any) => { o.buildings[1].id = o.buildings[0].id; o.animals[1].buildingId = o.buildings[0].id; }],
   ])('rejects %s', (_name, fn) => {
     expect(deserialize(broken(fn))).toBeNull();
+  });
+});
+
+describe('cosmetic horse fields are repaired, never discard the farm', () => {
+  const horse = (fn: (o: any) => void) => {
+    const r = deserialize(broken(fn));
+    expect(r).not.toBeNull();
+    return r!.animals[0];
+  };
+  it('an emoji-family name of 12 graphemes / 30 code points loads unchanged', () => {
+    const fam = '👨‍👩‍👧‍👦'; // 1 grapheme, 7 code points
+    const n12 = 'Iskra' + fam.repeat(3) + 'Abxy'; // 5 + 3 + 4 graphemes; 5 + 21 + 4 code points
+    expect(nameChars(n12)).toHaveLength(12);
+    expect([...n12].length).toBe(30);
+    expect(horse((o) => { o.animals[0].name = n12; }).name).toBe(n12);
+  });
+  it('a name of 100 code points loads cut to 64 (never splitting a surrogate pair)', () => {
+    expect(horse((o) => { o.animals[0].name = 'a'.repeat(100); }).name).toBe('a'.repeat(64));
+    const r = horse((o) => { o.animals[0].name = '🐴'.repeat(100); }).name!;
+    expect([...r]).toHaveLength(64);
+    expect(r).toBe('🐴'.repeat(64));
+  });
+  it('a name over 12 characters but within 64 is kept', () => {
+    expect(horse((o) => { o.animals[0].name = 'Bardzo długie imię'; }).name).toBe('Bardzo długie imię');
+  });
+  it('missing, blank or non-string name -> default name for the id', () => {
+    for (const fn of [(o: any) => { delete o.animals[0].name; }, (o: any) => { o.animals[0].name = '   '; },
+      (o: any) => { o.animals[0].name = 7; }, (o: any) => { o.animals[0].name = null; }]) {
+      expect(horse(fn).name).toBe(defaultHorseName('a11'));
+    }
+  });
+  it('happiness clamped to 0..3, missing or non-finite -> 2', () => {
+    expect(horse((o) => { o.animals[0].happiness = 3.5; }).happiness).toBe(3);
+    expect(horse((o) => { o.animals[0].happiness = -0.5; }).happiness).toBe(0);
+    expect(horse((o) => { delete o.animals[0].happiness; }).happiness).toBe(2);
+    expect(horse((o) => { o.animals[0].happiness = null; }).happiness).toBe(2); // Infinity serializes as null
+    expect(horse((o) => { o.animals[0].happiness = 'x'; }).happiness).toBe(2);
+  });
+  it('outfit: wrong-slot or unknown gear -> that slot null; missing slot or outfit -> null slots', () => {
+    const full = { blanket: null, saddle: null, ribbon: null, halter: null };
+    expect(horse((o) => { o.animals[0].outfit.blanket = 'saddle-red'; }).outfit).toEqual(full);
+    expect(horse((o) => { o.animals[0].outfit.ribbon = 'ribbon-plaid'; }).outfit)
+      .toEqual({ ...full, blanket: 'blanket-red' });
+    expect(horse((o) => { delete o.animals[0].outfit.halter; }).outfit).toEqual({ ...full, blanket: 'blanket-red' });
+    expect(horse((o) => { delete o.animals[0].outfit; }).outfit).toEqual(full);
+    expect(horse((o) => { o.animals[0].outfit = 'pretty'; }).outfit).toEqual(full);
+  });
+  it('the rest of the farm is unchanged by a repair', () => {
+    const r = deserialize(broken((o) => { o.animals[0].name = 7; o.animals[0].outfit.saddle = 'x'; }))!;
+    const want = richState();
+    want.animals[0].name = defaultHorseName('a11');
+    expect(r).toEqual(want);
+  });
+  it('still rejects structural horse corruption', () => {
+    expect(deserialize(broken((o) => { o.animals[0].skill = -1; }))).toBeNull();
+    expect(deserialize(broken((o) => { delete o.animals[0].careAtMs; }))).toBeNull();
+    expect(deserialize(broken((o) => { delete o.animals[0].id; }))).toBeNull();
+    expect(deserialize(broken((o) => { o.animals[0] = 'horse'; }))).toBeNull();
   });
 });
 

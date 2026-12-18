@@ -1,9 +1,9 @@
 import {
-  BREEDS, BUILDINGS, CROPS, GEAR, GEAR_SLOTS, HORSE_NAME_MAX, MAX_HEARTS, MAX_LEVEL, PROCESSORS, PRODUCTS, SPECIES,
+  BREEDS, BUILDINGS, CROPS, GEAR, GEAR_SLOTS, MAX_HEARTS, MAX_LEVEL, PROCESSORS, PRODUCTS, SPECIES,
   WEATHER_TABLE,
 } from './config';
 import { normalizeProgress } from './economy';
-import { createInitialState, nameChars, newHorseFields } from './state';
+import { createInitialState, defaultHorseName, emptyOutfit, newHorseFields } from './state';
 import type { GameState } from './types';
 
 export const SAVE_KEY = 'farma.save.v1';
@@ -133,23 +133,33 @@ function validAnimal(a: unknown, buildingIds: Set<string>): boolean {
   return a.species !== 'horse' || validHorseV3(a);
 }
 
-/** Name: 1-HORSE_NAME_MAX characters after trimming. */
-function validName(v: unknown): boolean {
-  if (!isStr(v)) return false;
-  const n = nameChars(v.trim()).length;
-  return n >= 1 && n <= HORSE_NAME_MAX;
+/** Generous storage cap for a horse name, in code points. The 12-character rule applies only to input (cleanName). */
+export const NAME_STORE_MAX = 64;
+const REPAIR_HAPPINESS = 2;
+
+/**
+ * Cosmetic horse fields never discard a farm: a bad name, hearts value or outfit is repaired in place.
+ * Name: non-string or blank -> defaultHorseName(id); longer than NAME_STORE_MAX code points -> cut there (code points,
+ * so a surrogate pair is never split). Hearts: non-finite -> 2, else clamped to 0..MAX_HEARTS. Outfit: not an object
+ * -> empty; a slot holding unknown or wrong-slot gear -> null.
+ */
+function repairHorse(a: Record<string, unknown>): void {
+  const id = a.id as string;
+  if (!isStr(a.name) || a.name.trim() === '') a.name = defaultHorseName(id);
+  else if ([...(a.name as string)].length > NAME_STORE_MAX) a.name = [...(a.name as string)].slice(0, NAME_STORE_MAX).join('');
+  if (!isNum(a.happiness)) a.happiness = REPAIR_HAPPINESS;
+  else a.happiness = Math.min(MAX_HEARTS, Math.max(0, a.happiness));
+  if (!isObj(a.outfit)) a.outfit = emptyOutfit();
+  const outfit = a.outfit as Record<string, unknown>;
+  for (const slot of GEAR_SLOTS) {
+    const g = outfit[slot];
+    if (!(isStr(g) && hasGear(g) && GEAR[g].slot === slot)) outfit[slot] = null;
+  }
 }
 
-function validOutfit(v: unknown): boolean {
-  return isObj(v) && GEAR_SLOTS.every((slot) => {
-    const g = v[slot];
-    return g === null || (isStr(g) && hasGear(g) && GEAR[g].slot === slot);
-  });
-}
-
+/** Structural v3 horse fields (cosmetic ones are repaired by repairHorse first). */
 function validHorseV3(a: Record<string, unknown>): boolean {
-  return validName(a.name) && isNum(a.happiness) && a.happiness >= 0 && a.happiness <= MAX_HEARTS && nonNeg(a.skill)
-    && numRecord(a.careAtMs, ['brush', 'hooves']) && isNum(a.trainAtMs) && validOutfit(a.outfit);
+  return nonNeg(a.skill) && numRecord(a.careAtMs, ['brush', 'hooves']) && isNum(a.trainAtMs);
 }
 
 function validTrophy(t: unknown): boolean {
@@ -176,6 +186,7 @@ export function deserialize(json: string): GameState | null {
   const buildingIds = new Set(o.buildings.map((b) => (b as { id: string }).id));
   const ids = [...o.fields, ...o.buildings, ...o.animals].map((v) => (v as { id: string }).id);
   if (new Set(ids).size !== ids.length) return null; // views and actions find objects by id
+  for (const a of o.animals) if (isObj(a) && a.species === 'horse' && isStr(a.id)) repairHorse(a);
   if (!o.animals.every((a) => validAnimal(a, buildingIds))) return null;
   if (!isObj(o.weather) || !oneOf(o.weather.kind, WEATHER_KINDS) || !isNum(o.weather.untilMs)) return null;
   if (!isBool(o.hasTractor) || !Array.isArray(o.ownedBreeds) || !o.ownedBreeds.every((b) => oneOf(b, BREED_IDS))

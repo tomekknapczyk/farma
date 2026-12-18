@@ -65,7 +65,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   // processors: no animals, no trough (spec 4.3)
   mill: { level: 12, cost: 800, cap: 0, capUp: 0, feeds: [] },
   dairy: { level: 13, cost: 1200, cap: 0, capUp: 0, feeds: [] },
-  // v3a: riding arena, one per farm, no animals, no trough (spec 4.3)
+  // v3 (spec 4.3): riding arena, one per farm, no animals, no trough (spec 4.3)
   arena: { level: 5, cost: 600, cap: 0, capUp: 0, feeds: [] },
 };
 /** Processors (mill, dairy) cannot be upgraded, so they have no cost entry. */
