@@ -157,4 +157,30 @@ describe('arena panel', () => {
     expect(document.querySelector('.btn.arena-train')).not.toBeNull();
     c.dispose();
   });
+
+  it('after an import / new game the old starter is forgotten: „Dokończ zawody” rides the current pick', () => {
+    const { c, horse, q } = setup();
+    horse('h1', 'Iskra');
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    q('.btn.comp-start').click();
+    launches[0].data.onCancel();
+    closeModal();
+    // a different farm with an open competition this season and a horse that reuses the id h1
+    c.reset(1);
+    c.state.level = 6;
+    c.state.timeMs = 1000;
+    c.state.buildings.push({ id: 'st', kind: 'stable', x: 0, y: 0, upgraded: false, trough: 0 });
+    c.state.buildings.push({ id: 'ar', kind: 'arena', x: 4, y: 0, upgraded: false, trough: 0 });
+    c.state.competition = { year: 0, season: 'spring', done: false };
+    horse('h1', 'Grom');
+    horse('h2', 'Mewa');
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    ([...document.querySelectorAll('.btn.arena-horse')] as HTMLElement[])[1].click(); // pick Mewa
+    expect(q('.btn.comp-finish').textContent).toContain('Mewa');
+    q('.btn.comp-finish').click();
+    expect(launches[1].data.horseId).toBe('h2');
+    launches[1].data.onFinish(10);
+    expect(c.state.trophies[0].horseName).toBe('Mewa');
+    c.dispose();
+  });
 });

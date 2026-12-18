@@ -20,8 +20,11 @@ import { report, showToast } from './toast';
 const ROSETTES: RosetteColor[] = ['gold', 'silver', 'bronze'];
 /** Horse picked last time (kept when the panel reopens after a run). */
 let picked: string | null = null;
-/** Horse that started this farm's open competition („Dokończ zawody” rides it again, so the trophy names it). */
-let compHorse: string | null = null;
+/**
+ * Horse that started the open competition („Dokończ zawody” rides it again, so the trophy names it), tagged with
+ * controller.generation: ids repeat across farms, so after an import or a new game it is ignored.
+ */
+let compHorse: { gen: number; id: string } | null = null;
 
 /** Why a horse cannot take part at all (foal, sick), or null. */
 function blocked(a: Animal): string | null {
@@ -117,7 +120,8 @@ export function openArenaPanel(controller: GameController, scene: FarmScene, bui
     let go: HTMLButtonElement;
     if (thisSeason && c && !c.done) {
       // the starter if it can still ride (not sold, not sick), otherwise the current pick
-      const starter = list.find((a) => a.id === compHorse && blocked(a) === null) ?? sel;
+      const starterId = compHorse?.gen === controller.generation ? compHorse.id : null;
+      const starter = list.find((a) => a.id === starterId && blocked(a) === null) ?? sel;
       go = btn({
         icon: 'icon-rosette-gold', label: T.arena.finish, sub: starter?.name, cls: 'wide-btn comp-go comp-finish', disabled: !starter,
         onTap: () => { if (starter) compete(starter.id); },
@@ -129,7 +133,7 @@ export function openArenaPanel(controller: GameController, scene: FarmScene, bui
         icon: 'icon-rosette-gold', label: T.arena.start, cls: 'wide-btn comp-go comp-start', disabled: !sel || !cur.available,
         onTap: () => {
           if (!sel || !report(controller.act(startCompetition, sel.id))) return;
-          compHorse = sel.id;
+          compHorse = { gen: controller.generation, id: sel.id };
           compete(sel.id);
         },
       });
