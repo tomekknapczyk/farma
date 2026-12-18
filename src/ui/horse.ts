@@ -6,7 +6,7 @@
  */
 import { callVet, giveTreat } from '../core/animals';
 import { starsOf } from '../core/arena';
-import { GEAR, GEAR_SLOTS, MAX_HEARTS, SKILL_STARS, SPECIES } from '../core/config';
+import { GEAR_SLOTS, SPECIES } from '../core/config';
 import { equipGear, gearForSlot } from '../core/gear';
 import { brushHorse, cleanHooves, heartsOf, horseSalePrice } from '../core/horsecare';
 import { sellHorse } from '../core/horses';
@@ -18,8 +18,9 @@ import { T } from './copy';
 import { btn, el, live, openModal, price } from './dom';
 import { animalIcon, horsePortraitUrl, icon } from './icons';
 import { askName } from './namePrompt';
-import { openBuildingPanel } from './panels';
+import { nav } from './nav';
 import { report, showToast } from './toast';
+import { gearSwatch, heartIcons, starIcons } from './widgets';
 
 /** Brushing: this much finger-down-and-moving time fills the meter (spec 4.2: about 2 s). */
 export const BRUSH_MS = 2000;
@@ -28,31 +29,6 @@ const BRUSH_STEP_MAX_MS = 100;
 const HOOVES = 4;
 
 type Mode = 'brush' | 'hooves' | null;
-
-/** Hearts 0..3 in halves as full / half / empty icons. */
-export function heartIcons(a: Animal): HTMLElement {
-  const h = heartsOf(a);
-  const row = el('span', 'hearts');
-  for (let i = 0; i < MAX_HEARTS; i++) {
-    const key = h >= i + 1 ? 'icon-heart' : h >= i + 0.5 ? 'icon-heart-half' : 'icon-heart-empty';
-    row.append(icon(key, `heart ${key}`));
-  }
-  return row;
-}
-
-/** Stars 0..5 (filled up to starsOf). */
-export function starIcons(a: Animal): HTMLElement {
-  const n = starsOf(a);
-  const row = el('span', 'stars');
-  for (let i = 1; i < SKILL_STARS.length; i++) row.append(icon(i <= n ? 'icon-star-skill' : 'icon-star-skill-empty', 'skill-star'));
-  return row;
-}
-
-export function gearSwatch(gearId: string | null): HTMLElement {
-  const sw = el('span', `swatch${gearId ? '' : ' none'}`);
-  if (gearId && GEAR[gearId]) sw.style.background = GEAR[gearId].color;
-  return sw;
-}
 
 /** Care button state: why it is off (sick / resting) or null when it can be done now. */
 function careWait(s: GameState, a: Animal, kind: 'brush' | 'hooves'): string | null {
@@ -223,7 +199,7 @@ export function openHorsePanel(controller: GameController, scene: FarmScene, hor
       }));
     }
     const stable = s.buildings.find((v) => v.id === a.buildingId);
-    if (stable) actions.append(btn({ icon: `bld-${stable.kind}`, label: T.horse.toStable, cls: 'wide-icon to-stable', onTap: () => openBuildingPanel(controller, scene, stable.id) }));
+    if (stable) actions.append(btn({ icon: `bld-${stable.kind}`, label: T.horse.toStable, cls: 'wide-icon to-stable', onTap: () => nav.openBuildingPanel(controller, scene, stable.id) }));
     into.append(actions);
 
     // outfit (adults only: foals wear no gear)

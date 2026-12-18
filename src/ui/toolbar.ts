@@ -11,6 +11,7 @@ import type { GameController } from '../game/controller';
 import { EV_DRAG_START, EV_OBJECT_TAP, EV_TILE_DRAG, EV_TILE_TAP, type FarmScene, type ObjectTap, type Tool } from '../game/FarmScene';
 import { T } from './copy';
 import { btn, el, live, price } from './dom';
+import { openWorkerPanel } from './barracks';
 import { openOrders, readyOrders } from './orders';
 import { openAnimalPanel, openBuildingPanel, openProcessorPanel } from './panels';
 import { openParcelPlacement, openShop } from './shop';
@@ -144,6 +145,7 @@ export function mountToolbar(root: HTMLElement, controller: GameController, scen
 
   const onObject = (o: ObjectTap) => {
     if (o.kind === 'lock') { openParcelPlacement(controller, scene, o.parcel); return; }
+    if (o.kind === 'worker') { openWorkerPanel(controller, scene, o.id); return; }
     const collecting = scene.currentTool === 'hand' || scene.currentTool === 'harvest';
     if (o.kind === 'building') {
       const b = controller.state.buildings.find((v) => v.id === o.id);

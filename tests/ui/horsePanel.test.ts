@@ -9,6 +9,7 @@ import { GameController } from '../../src/game/controller';
 import type { FarmScene } from '../../src/game/FarmScene';
 import { closeModal } from '../../src/ui/dom';
 import { openHorsePanel } from '../../src/ui/horse';
+import '../../src/ui/panels'; // fills nav.openBuildingPanel (the way back to the stable), as the toolbar does in the app
 import { askName, clearNamePrompts, onBornEvent } from '../../src/ui/namePrompt';
 import { openShop } from '../../src/ui/shop';
 

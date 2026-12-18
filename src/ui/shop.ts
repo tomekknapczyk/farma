@@ -14,15 +14,16 @@ import { buyParcel, canPlace, nextParcelCost, parcelOf } from '../core/map';
 import { buyCrop, marketPrice } from '../core/market';
 import { getSeasonInfo } from '../core/seasons';
 import { buyTractor } from '../core/tractor';
+import { barracksOf } from '../core/workers';
 import type { ActionResult, BreedId, Building, BuildingKind, CropId, GameState, ItemId, RosetteColor } from '../core/types';
 import type { GameController } from '../game/controller';
 import type { FarmScene, Placement, PlacementZone } from '../game/FarmScene';
 import { T } from './copy';
 import { btn, closeModal, el, getUiRoot, live, openModal, price } from './dom';
-import { gearSwatch } from './horse';
 import { icon, itemIcon, visibleItems } from './icons';
 import { askName } from './namePrompt';
 import { report, showToast } from './toast';
+import { gearSwatch } from './widgets';
 
 export type ShopTab = 'buy' | 'sell' | 'market' | 'gear';
 /** Most crops one market purchase can be (the field takes 3 digits). */
@@ -90,7 +91,7 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
     }));
     for (const k of Object.keys(BUILDINGS) as BuildingKind[]) {
       const d = BUILDINGS[k];
-      const one = k === 'arena' && hasArena(s); // one arena per farm (core rejects a second)
+      const one = (k === 'arena' && hasArena(s)) || (k === 'barracks' && barracksOf(s) !== undefined); // one per farm (core rejects a second)
       grid.append(card({
         icon: `bld-${k}`, label: T.building[k], sub: one ? T.owned : cost(d.cost), lockedAt: one ? undefined : lockAt(d.level),
         cls: 'wide-icon', disabled: one,
