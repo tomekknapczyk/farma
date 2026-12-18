@@ -1,6 +1,6 @@
 /** Every player-visible string. Short labels only (spec 3.2: mało tekstu). */
 import type {
-  BreedId, BuildingKind, CropId, GearSlot, ItemId, Reason, RosetteColor, Season, SpeciesId, WorkerJob, WorkerNeed,
+  BreedId, BuildingKind, CropId, GearSlot, ItemId, Reason, RosetteColor, Season, KeeperSpecies, SpeciesId, WorkerNeed,
 } from '../core/types';
 
 const ITEM: Record<ItemId, string> = {
@@ -227,16 +227,16 @@ export const T = {
     left: (n: number) => `Zostało: ${n} ${n === 1 ? 'pora' : 'pory'} roku`,
   },
   worker: {
-    job: { animals: 'Opiekun', farmer: 'Rolnik', miller: 'Młynarz' } as Record<WorkerJob['kind'], string>,
+    /** job words: a keeper per species, the farmer, the miller */
+    job: { chicken: 'Kury', cow: 'Krowy', sheep: 'Owce', farmer: 'Rolnik', miller: 'Młynarz' } as Record<KeeperSpecies | 'farmer' | 'miller', string>,
     rest: 'Odpocznij',
-    noBuilding: 'Brak budynku',
+    /** a job greyed because the farm has no building for it */
+    noBuilding: { chicken: 'Brak kurnika', cow: 'Brak obórki', sheep: 'Brak owczarni', miller: 'Brak młyna' } as Record<KeeperSpecies | 'miller', string>,
     pickFields: (n: number, max: number) => `Stuknij grządki: ${n}/${max}`,
     tapField: 'Stuknij grządkę',
     done: 'Gotowe',
     taken: (name: string) => `Tu pracuje ${name}`,
     worksHere: (name: string) => `Pracuje tu: ${name}`,
-    /** one of several buildings of a kind: „Kurnik 2” */
-    nth: (name: string, n: number) => `${name} ${n}`,
     need: {
       feed: 'Brak paszy', input: 'Brak wsadu', coins: 'Brak monet', sick: 'Chore zwierzę', sleep: 'Odpoczywa',
       contract: 'Koniec umowy',

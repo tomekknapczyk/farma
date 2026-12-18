@@ -18,7 +18,7 @@
 // season (1 tap, 10/12 clean, busy 30 s). When a trough is empty and storage has none of its feed, 10 units are bought on
 // the market (free of taps) - the coins spent are reported. Tuned 2026-12-18 (see spec section 7).
 // Note: seeds barely differ, only weather and sickness are random.
-import { BUILDINGS, CROPS, WORKERS, FIELD_COST, HARVESTER, MAP_SIZE, MAX_LEVEL, PARCEL_SIZE, PROCESSORS, SPECIES, TRACTOR, parcelCost } from '../src/core/config';
+import { BUILDINGS, CROPS, KEEPER_SPECIES, WORKERS, FIELD_COST, HARVESTER, MAP_SIZE, MAX_LEVEL, PARCEL_SIZE, PROCESSORS, SPECIES, TRACTOR, parcelCost } from '../src/core/config';
 import { buildBuilding, buyAnimal, callVet, capacity, collectProduct, fillTrough, upgradeBuilding } from '../src/core/animals';
 import { buildField, canPlantNow, harvest, isReady, plant, water } from '../src/core/crops';
 import { isUnlocked, sell } from '../src/core/economy';
@@ -100,16 +100,16 @@ function workerStep(s: GameState, ctx: Ctx): void {
     if (!hireWorker(s, ctx, hireCandidates(s, ctx.rng)[0]).ok) break;
     hired++;
   }
-  const kb = s.buildings.find((b) => b.kind === 'barn') ?? s.buildings.find((b) => b.kind === 'coop');
-  const mill = s.buildings.find((b) => b.kind === 'mill');
   for (const w of s.workers) {
     if (w.job || s.timeMs >= w.contractUntilMs) continue;
-    if (kb && !workerAt(s, kb.id) && s.animals.some((a) => a.buildingId === kb.id)) { assignJob(s, ctx, w.id, { kind: 'animals', species: kb.kind === 'barn' ? 'cow' : 'chicken' }); continue; } // v3c: Task 2
+    // a keeper for the first species that has animals and no keeper yet
+    const sp = KEEPER_SPECIES.find((k) => s.animals.some((a) => a.species === k) && assignJob(s, ctx, w.id, { kind: 'animals', species: k }).ok);
+    if (sp) continue;
     if (!s.workers.some((o) => o.job?.kind === 'farmer') && s.fields.length >= WORKERS.farmerFields) {
       const ids = s.fields.slice(0, WORKERS.farmerFields).map((f) => f.id);
       if (assignJob(s, ctx, w.id, { kind: 'farmer', crop: 'wheat', fieldIds: ids }).ok) continue;
     }
-    if (mill && !workerAt(s, mill.id)) assignJob(s, ctx, w.id, { kind: 'miller' }); // v3c: Task 2
+    if (s.buildings.some((b) => b.kind === 'mill' || b.kind === 'dairy')) assignJob(s, ctx, w.id, { kind: 'miller' });
   }
 }
 
@@ -122,7 +122,7 @@ function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number; seen: Map<string
   const farmed = new Set<string>(), tended = new Set<string>();
   for (const w of active) {
     if (w.job!.kind === 'farmer') (w.job as { fieldIds: string[] }).fieldIds.forEach((id) => farmed.add(id));
-    else for (const b of jobBuildings(s, w.job!)) tended.add(b.id); // v3c: Task 2
+    else for (const b of jobBuildings(s, w.job!)) tended.add(b.id);
   }
   const mine = s.fields.filter((f) => !farmed.has(f.id));
   if (s.hasHarvester) {

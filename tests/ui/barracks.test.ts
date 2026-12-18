@@ -124,62 +124,75 @@ describe('barracks panel', () => {
     t.c.dispose();
   });
 
-  it('assigning to the coop: the card shows the job icon and the coop panel shows who works there', () => {
+  it('assigning „Kury”: the card shows the word and the number of coops, every coop panel shows who works there', () => {
     const t = setup();
+    t.c.state.buildings.push({ id: 'co2', kind: 'coop', x: 2, y: 2, upgraded: false, trough: 0 });
     t.addWorker({ name: 'Bartek' });
     openWorkerPanel(t.c, t.scene, 'w1');
-    t.tap('Opiekun');
-    t.tap('Kurnik');
+    expect(t.labels()).not.toContain('Kurnik'); // no per-building chooser any more
+    t.tap('Kury');
     expect(t.c.state.workers[0].job).toEqual({ kind: 'animals', species: 'chicken' });
     openBarracksPanel(t.c, t.scene, 'bk');
     const card = t.q('.worker-card')!;
-    expect(card.querySelector('img.job-icon:not(.off)')).not.toBeNull();
-    expect(card.textContent).toContain('Kura'); // v3c: Task 2 — temporary species label
+    expect(card.querySelector('.worker-job')!.textContent).toContain('Kury');
+    expect(card.querySelector('.worker-job')!.textContent).toContain('×2');
+    expect(card.querySelector('.worker-job img.job-target')).not.toBeNull();
     openBuildingPanel(t.c, t.scene, 'co');
     expect(t.q('.works-here')!.textContent).toBe('Pracuje tu: Bartek');
-    openProcessorPanel(t.c, t.scene, 'mi');
-    expect(t.q('.works-here')).toBeNull();
+    closeModal();
+    openBuildingPanel(t.c, t.scene, 'co2');
+    expect(t.q('.works-here')!.textContent).toBe('Pracuje tu: Bartek');
     t.c.dispose();
   });
 
-  it('several coops are told apart: ordinal + animal count in the job list, same ordinal on the worker card', () => {
-    const t = setup();
-    t.c.state.buildings.push({ id: 'co2', kind: 'coop', x: 2, y: 2, upgraded: false, trough: 0 });
-    const hen = (id: string, buildingId: string) => ({
-      id, species: 'chicken' as const, breed: null, buildingId, youngMsLeft: 0, sick: false, cycleMs: 0,
-      productReady: false, treat: false, bornOnFarm: false,
-    });
-    t.c.state.animals.push(hen('a1', 'co'), hen('a2', 'co2'), hen('a3', 'co2'), hen('a4', 'co2'));
+  it('a species kept by another worker is greyed with their name; without a pen „Owce” is inactive', () => {
+    const t = setup(15);
+    t.addWorker({ name: 'Bartek', job: { kind: 'animals', species: 'chicken' } });
+    t.addWorker({ name: 'Hela' });
+    openWorkerPanel(t.c, t.scene, 'w2');
+    const job = (label: string) => t.all('.btn.job').find((b) => b.querySelector('.btn-label')!.textContent === label)!;
+    expect(job('Kury').classList.contains('disabled')).toBe(true);
+    expect(job('Kury').textContent).toContain('Bartek');
+    job('Kury').click();
+    expect(t.c.state.workers[1].job).toBeNull();
+    expect(job('Owce').classList.contains('disabled')).toBe(true);
+    expect(job('Owce').textContent).toContain('Brak owczarni');
+    expect(job('Krowy').textContent).toContain('Brak obórki');
+    job('Owce').click();
+    expect(t.c.state.workers[1].job).toBeNull();
+    t.c.dispose();
+  });
+
+  it('a species above the level shows a lock', () => {
+    const t = setup(1);
+    t.c.state.buildings.push({ id: 'pe', kind: 'pen', x: 2, y: 2, upgraded: false, trough: 0 });
     t.addWorker();
     openWorkerPanel(t.c, t.scene, 'w1');
-    t.tap('Opiekun');
-    const targets = t.all('.btn.job-target');
-    expect(targets.map((b) => b.querySelector('.btn-label')!.textContent)).toEqual(['Kurnik 1', 'Kurnik 2']);
-    expect(targets.map((b) => b.querySelector('.job-count')!.textContent)).toEqual(['1', '3']);
-    expect(targets[1].querySelector('.job-count img')).not.toBeNull();
-    targets[1].click();
-    expect(t.c.state.workers[0].job).toEqual({ kind: 'animals', species: 'chicken' }); // v3c: Task 2
-    expect(t.q('.worker-top .worker-job')!.textContent).toBe('Kura');
-    t.tap('Młynarz');
-    expect(t.q('.btn.job-target .btn-label')!.textContent).toBe('Młyn'); // only one mill: no ordinal
-    expect(t.q('.btn.job-target .job-count')).toBeNull(); // no animals in a mill
+    const sheep = t.all('.btn.job').find((b) => b.querySelector('.btn-label')!.textContent === 'Owce')!;
+    expect(sheep.querySelector('.lock-badge')).not.toBeNull();
     t.c.dispose();
   });
 
-  it('a building taken by another worker is greyed with their name', () => {
+  it('the miller covers the mill; taken by another worker it is greyed with their name; no mill or dairy: inactive', () => {
     const t = setup();
     t.addWorker({ name: 'Bartek', job: { kind: 'miller' } });
     t.addWorker({ name: 'Hela' });
     openProcessorPanel(t.c, t.scene, 'mi');
     expect(t.q('.works-here')!.textContent).toBe('Pracuje tu: Bartek');
     openWorkerPanel(t.c, t.scene, 'w2');
-    t.tap('Młynarz');
-    const mill = t.q('.btn.job-target')!;
+    const mill = t.q('.btn.job-miller')!;
     expect(mill.classList.contains('disabled')).toBe(true);
     expect(mill.textContent).toContain('Bartek');
     mill.click();
     expect(t.c.state.workers[1].job).toBeNull();
     t.c.dispose();
+    const u = setup();
+    u.c.state.buildings = u.c.state.buildings.filter((b) => b.kind !== 'mill');
+    u.addWorker();
+    openWorkerPanel(u.c, u.scene, 'w1');
+    expect(u.q('.btn.job-miller')!.classList.contains('disabled')).toBe(true);
+    expect(u.q('.btn.job-miller')!.textContent).toContain('Brak młyna');
+    u.c.dispose();
   });
 
   it('farmer: wheat, then 2 fields picked on the map -> assignJob with those fields; others\' fields are refused', () => {
