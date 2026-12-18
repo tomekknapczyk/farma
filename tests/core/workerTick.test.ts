@@ -38,7 +38,7 @@ function coopFarm(): { s: GameState; w: Worker } {
   const s = farm();
   s.buildings.push({ id: 'b2', kind: 'coop', x: 8, y: 8, upgraded: false, trough: 0 });
   for (let i = 0; i < 4; i++) s.animals.push(chicken(`a${i}`));
-  const w = hire(s, { kind: 'animals', buildingId: 'b2' });
+  const w = hire(s, { kind: 'animals', species: 'chicken' });
   return { s, w };
 }
 
@@ -156,7 +156,7 @@ describe('animal keeper', () => {
     s.buildings.push({ id: 'b2', kind: 'barn', x: 8, y: 8, upgraded: false, trough: 1 });
     s.storage.wheat = 3;
     s.storage.corn = 4; // corn feed = 2 points
-    const w = hire(s, { kind: 'animals', buildingId: 'b2' });
+    const w = hire(s, { kind: 'animals', species: 'cow' });
     runUntil(s, ctx(), () => w.working);
     expect(s.storage.corn).toBe(0); // 4 corn = 8 points -> 9
     expect(s.storage.wheat).toBe(2); // 1 wheat -> 10
@@ -168,11 +168,113 @@ describe('animal keeper', () => {
     runUntil(s, ctx(), () => s.storage.egg > 0);
     expect(w.need).toBe('feed');
   });
-  it('a sick hen -> need sick (before feed)', () => {
+  it('a sick hen and no coins for the vet -> need sick (before feed), coins untouched', () => {
     const { s, w } = coopFarm();
     s.animals[2].sick = true;
+    s.buildings[1].trough = 1;
+    s.coins = 10;
     runUntil(s, ctx(), () => s.storage.egg > 0);
+    run(s, ctx(), 2 * WORKERS.animalsRoundMs);
     expect(w.need).toBe('sick');
+    expect(s.coins).toBe(10);
+    expect(s.animals[2].sick).toBe(true);
+  });
+});
+
+describe('keeper of all buildings of a species (v3c)', () => {
+  function twoCoops() {
+    const s = farm();
+    s.buildings.push({ id: 'b2', kind: 'coop', x: 8, y: 8, upgraded: false, trough: 2 },
+      { id: 'b3', kind: 'coop', x: 12, y: 2, upgraded: false, trough: 1 },
+      { id: 'b4', kind: 'stable', x: 0, y: 10, upgraded: false, trough: 0 });
+    // hens kept young so they never eat or lay again: only the keeper changes eggs and troughs
+    for (let i = 0; i < 3; i++) s.animals.push(chicken(`a${i}`, { youngMsLeft: FAR }), chicken(`c${i}`, { buildingId: 'b3', youngMsLeft: FAR }));
+    s.storage.wheat = 50;
+    const w = hire(s, { kind: 'animals', species: 'chicken' });
+    return { s, w };
+  }
+  it('collects eggs in both coops and tops up both troughs, no XP', () => {
+    const { s, w } = twoCoops();
+    const xp = s.xp;
+    const c = ctx();
+    runUntil(s, c, () => s.storage.egg === 6 && s.buildings[1].trough === 10 && s.buildings[2].trough === 10, 300_000);
+    expect(s.xp).toBe(xp);
+    for (const e of gains(c)) expect(e).not.toHaveProperty('xp');
+    expect(w.need).toBe(null);
+  });
+  it('goes to the next building with work in s.buildings order and works only after arriving', () => {
+    const { s, w } = twoCoops();
+    const c = ctx();
+    runUntil(s, c, () => s.storage.egg === 3);
+    expect([w.x, w.y]).toEqual([9, 10]); // in front of b2
+    expect(s.animals.filter((a) => a.buildingId === 'b3').every((a) => a.productReady)).toBe(true);
+    runUntil(s, c, () => s.storage.egg === 6, 120_000);
+    expect(w.y).toBe(4); // in front of b3
+    expect(Math.abs(w.x - 13)).toBeLessThanOrEqual(0.5);
+  });
+  it('nothing to do: stays by the last building with a little stroll', () => {
+    const { s, w } = twoCoops();
+    const c = ctx();
+    runUntil(s, c, () => s.storage.egg === 6, 300_000);
+    for (const a of s.animals) a.productReady = false;
+    s.storage.wheat = 0;
+    for (const b of s.buildings) b.trough = 10;
+    const xs = new Set<number>();
+    for (let i = 0; i < 6; i++) { run(s, c, WORKERS.animalsRoundMs); xs.add(w.x); expect(w.y).toBe(4); }
+    expect(xs.size).toBeGreaterThan(1);
+    for (const x of xs) expect(Math.abs(x - 13)).toBeLessThanOrEqual(0.5);
+  });
+  it('a coop built later is looked after too', () => {
+    const { s } = twoCoops();
+    const c = ctx();
+    runUntil(s, c, () => s.storage.egg === 6, 300_000);
+    s.buildings.push({ id: 'b9', kind: 'coop', x: 2, y: 2, upgraded: false, trough: 0 });
+    s.animals.push(chicken('n1', { buildingId: 'b9', youngMsLeft: FAR }));
+    runUntil(s, c, () => s.storage.egg === 7 && s.buildings.at(-1)!.trough === 10, 300_000);
+  });
+  it('sick hen with coins >= 15: the vet heals it for 15 coins, no XP', () => {
+    const { s, w } = twoCoops();
+    s.animals[3].sick = true; // in b3
+    s.coins = 100;
+    const xp = s.xp;
+    runUntil(s, ctx(), () => !s.animals[3].sick, 300_000);
+    expect(s.coins).toBe(85);
+    expect(s.xp).toBe(xp);
+    expect(w.need).not.toBe('sick');
+  });
+  it('sick hen with only 10 coins: need sick, coins stay 10', () => {
+    const { s, w } = twoCoops();
+    s.animals[3].sick = true;
+    s.coins = 10;
+    run(s, ctx(), 200_000);
+    expect(s.animals[3].sick).toBe(true);
+    expect(s.coins).toBe(10);
+    expect(w.need).toBe('sick');
+  });
+  it('a sick horse in the stable is left alone', () => {
+    const { s } = twoCoops();
+    s.animals.push({ id: 'h1', species: 'horse', breed: 'pony', buildingId: 'b4', youngMsLeft: 0, sick: true, cycleMs: -1,
+      productReady: false, treat: false, bornOnFarm: false, name: 'Iskra', happiness: 2, skill: 0,
+      careAtMs: { brush: 0, hooves: 0 }, trainAtMs: 0, outfit: { blanket: null, saddle: null, ribbon: null, halter: null } });
+    s.coins = 1000;
+    run(s, ctx(), 300_000);
+    expect(s.animals.find((a) => a.id === 'h1')!.sick).toBe(true);
+    expect(s.coins).toBe(1000);
+  });
+  it('the miller looks after the mill and the dairy', () => {
+    const s = farm();
+    s.buildings.push(
+      { id: 'b2', kind: 'mill', x: 8, y: 8, upgraded: false, trough: 0, proc: { queued: 0, progressMs: 0, ready: 2 } },
+      { id: 'b3', kind: 'dairy', x: 12, y: 2, upgraded: false, trough: 0, proc: { queued: 0, progressMs: 0, ready: 1 } },
+    );
+    s.storage.wheat = 6;
+    s.storage.milk = 4;
+    hire(s, { kind: 'miller' });
+    const xp = s.xp;
+    runUntil(s, ctx(), () => s.storage.flour === 2 && s.storage.cheese === 1 && s.storage.milk === 0, 300_000);
+    expect(s.buildings[1].proc!.queued + s.buildings[1].proc!.ready).toBeGreaterThan(0);
+    expect(s.storage.wheat).toBe(0);
+    expect(s.xp).toBe(xp);
   });
 });
 
@@ -181,7 +283,7 @@ describe('miller', () => {
     const s = farm();
     s.buildings.push({ id: 'b2', kind: 'mill', x: 8, y: 8, upgraded: false, trough: 0, proc: { queued: 0, progressMs: 0, ready: 0 } });
     s.storage.wheat = wheat;
-    const w = hire(s, { kind: 'miller', buildingId: 'b2' });
+    const w = hire(s, { kind: 'miller' });
     return { s, w, proc: s.buildings[1].proc! };
   }
   it('9 wheat -> 3 portions queued; finished flour collected without XP', () => {
@@ -201,7 +303,8 @@ describe('miller', () => {
   });
   it('no input and an empty queue -> need input', () => {
     const { s, w } = millFarm(2);
-    runUntil(s, ctx(), () => w.working);
+    run(s, ctx(), 2 * WORKERS.millerRoundMs);
+    expect(w.working).toBe(false); // nothing to do there
     expect(w.need).toBe('input');
     expect(s.storage.wheat).toBe(2);
   });
@@ -283,7 +386,7 @@ describe('contract and broken jobs', () => {
     const { s, w } = coopFarm();
     w.contractUntilMs = s.timeMs;
     run(s, ctx(), 30_000);
-    expect(w.job).toEqual({ kind: 'animals', buildingId: 'b2' });
+    expect(w.job).toEqual({ kind: 'animals', species: 'chicken' });
     expect([w.x, w.y]).toEqual([5, 6]);
     expect(w.need).toBe('contract');
     expect(w.working).toBe(false);
@@ -296,16 +399,24 @@ describe('contract and broken jobs', () => {
     tick(s, ctx(), 1000);
     expect(w.job).toBe(null);
   });
-  it('a removed building clears the job', () => {
+  it('no building of the species left: keeps the job, rests at the barracks', () => {
     const { s, w } = coopFarm();
     s.buildings.splice(1, 1);
+    s.animals = [];
+    run(s, ctx(), 20_000);
+    expect(w.job).toEqual({ kind: 'animals', species: 'chicken' });
+    expect([w.x, w.y, w.need]).toEqual([5, 6, null]);
+  });
+  it('a keeper job for horses (corrupt) is cleared', () => {
+    const { s, w } = coopFarm();
+    w.job = { kind: 'animals', species: 'horse' } as never;
     tick(s, ctx(), 1000);
     expect(w.job).toBe(null);
   });
-  it('two workers on the same building (corrupt save) both just work', () => {
+  it('two keepers of the same species (corrupt save) both just work', () => {
     const { s } = coopFarm();
     const w2 = hire(s, null);
-    w2.job = { kind: 'animals', buildingId: 'b2' };
+    w2.job = { kind: 'animals', species: 'chicken' };
     expect(() => runUntil(s, ctx(), () => s.storage.egg > 0)).not.toThrow();
     run(s, ctx(), 10_000);
     expect(s.storage.egg).toBe(4);
@@ -325,6 +436,7 @@ describe('assignJob hardening', () => {
     const id = s.fields[0].id;
     expectUnchanged(s, () => assignJob(s, ctx(), w.id, { kind: 'farmer', crop: 'constructor', fieldIds: [id] } as unknown as WorkerJob), 'invalid');
     expectUnchanged(s, () => assignJob(s, ctx(), w.id, { kind: 'boss', buildingId: 'b1' } as unknown as WorkerJob), 'invalid');
+    expectUnchanged(s, () => assignJob(s, ctx(), w.id, { kind: 'animals', species: 'toString' } as unknown as WorkerJob), 'invalid');
   });
 });
 
@@ -340,8 +452,8 @@ describe('determinism', () => {
     for (let i = 0; i < 4; i++) s.animals.push(chicken(`a${i}`, { productReady: false }));
     s.storage.wheat = 30;
     for (const job of [
-      { kind: 'animals', buildingId: 'b2' },
-      { kind: 'miller', buildingId: 'b3' },
+      { kind: 'animals', species: 'chicken' },
+      { kind: 'miller' },
       { kind: 'farmer', crop: 'wheat', fieldIds: s.fields.map((f) => f.id) },
     ] as WorkerJob[]) hire(s, job);
     return s;

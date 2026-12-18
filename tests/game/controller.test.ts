@@ -191,7 +191,7 @@ describe('GameController', () => {
 
 describe('GameController: read-only (save from a newer game version)', () => {
   beforeEach(() => setVisibility('visible'));
-  const newer = JSON.stringify({ ...createInitialState(1), version: 5, coins: 555 });
+  const newer = JSON.stringify({ ...createInitialState(1), version: 6, coins: 555 });
   const roStore = () => fakeStore({ [SAVE_KEY]: newer });
 
   it('starts read-only on a fresh farm and never writes', async () => {
@@ -256,10 +256,10 @@ describe('GameController: read-only (save from a newer game version)', () => {
     for (const k of ['potato', 'sunflower', 'strawberry', 'wool', 'flour', 'cheese']) delete v1.storage[k];
     for (const k of ['potato', 'sunflower', 'strawberry']) delete v1.freeSeeds[k];
     expect(await c.importSave(file(JSON.stringify(v1)))).toBe(true);
-    expect(c.state.version).toBe(4);
+    expect(c.state.version).toBe(5);
     expect(c.state.coins).toBe(66);
     expect(c.state.storage.wool).toBe(0);
-    expect(JSON.parse(st.data[SAVE_KEY]).version).toBe(4);
+    expect(JSON.parse(st.data[SAVE_KEY]).version).toBe(5);
     c.dispose();
   });
 });
@@ -306,7 +306,7 @@ describe('GameController.exportSave', () => {
     const arg = nav.share.mock.calls[0][0] as { files: File[]; title: string };
     expect(arg.title).toBe('Farma');
     expect(arg.files[0].name).toMatch(/^farma-kopia-\d{4}-\d{2}-\d{2}\.json$/);
-    expect(JSON.parse(await arg.files[0].text()).version).toBe(4);
+    expect(JSON.parse(await arg.files[0].text()).version).toBe(5);
     expect(click).not.toHaveBeenCalled();
     c.dispose();
   });

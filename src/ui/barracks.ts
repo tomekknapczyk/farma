@@ -3,13 +3,13 @@
  * „Zostań na rok” / „Do widzenia” when a contract is over), the worker panel (3 job buttons -> a building from
  * the list, or for the farmer a crop and then fields picked on the map) and the „Pracuje tu” row for building panels.
  */
-import { CROPS, SEASON_MS, SPECIES, TRANSITION_MS, WORKERS } from '../core/config';
+import { CROPS, KEEPER_SPECIES, SEASON_MS, SPECIES, TRANSITION_MS, WORKERS } from '../core/config';
 import { getSeasonInfo } from '../core/seasons';
 import type {
   ActionResult, Building, BuildingKind, CropId, GameState, SpeciesId, Worker, WorkerCandidate, WorkerJob, WorkerNeed,
 } from '../core/types';
 import {
-  assignJob, contractLeftMs, dismissWorker, hireCandidates, hireWorker, renewWorker, workerAt, workerSlots,
+  assignJob, contractLeftMs, dismissWorker, hireCandidates, hireWorker, jobBuildings, renewWorker, workerAt, workerSlots,
 } from '../core/workers';
 import type { GameController } from '../game/controller';
 import type { FarmScene } from '../game/FarmScene';
@@ -49,8 +49,9 @@ function jobLine(s: GameState, w: Worker): HTMLElement {
     return el('div', 'worker-job', icon('icon-job-farmer', 'job-icon'), icon(itemIcon(j.crop), 'job-target'),
       el('span', '', `${T.crop[j.crop]} ${T.times(j.fieldIds.length)}`));
   }
-  const b = s.buildings.find((v) => v.id === j.buildingId);
-  return el('div', 'worker-job', icon(`icon-job-${j.kind}`, 'job-icon'), el('span', '', b ? buildingName(s, b) : ''));
+  // v3c: Task 2 — temporary label until the species job UI lands
+  const label = j.kind === 'animals' ? T.species[j.species] : T.worker.job.miller;
+  return el('div', 'worker-job', icon(`icon-job-${j.kind}`, 'job-icon'), el('span', '', label));
 }
 
 /**
@@ -66,7 +67,8 @@ function statusLines(s: GameState, w: Worker): HTMLElement[] {
 function needLine(s: GameState, w: Worker, need: WorkerNeed): HTMLElement {
   let word = T.worker.need[need];
   if (need === 'input' && w.job && w.job.kind !== 'farmer') {
-    const b = s.buildings.find((v) => v.id === (w.job as { buildingId: string }).buildingId);
+    // v3c: Task 2 — first mill/dairy of the job until the species job UI lands
+    const b = jobBuildings(s, w.job)[0];
     word = (b && T.worker.input[b.kind]) ?? word;
   }
   return el('div', `worker-need need-${need}`, icon(`bubble-${need}`, 'need-icon'), el('span', '', word));
@@ -238,7 +240,8 @@ function buildingChooser(s: GameState, w: Worker, kind: Exclude<JobKind, 'farmer
     const target = btn({
       icon: `bld-${b.kind}`, label: buildingName(s, b), sub: taken ? other.name : undefined,
       cls: 'wide-icon job-target', disabled: taken, active: other?.id === w.id,
-      onTap: () => assign({ kind, buildingId: b.id }),
+      // v3c: Task 2 — a building stands for its species / all mills until the species job UI lands
+      onTap: () => assign(kind === 'miller' ? { kind } : { kind, species: KEEPER_SPECIES.find((k) => SPECIES[k].building === b.kind)! }),
     });
     const species = (Object.keys(SPECIES) as SpeciesId[]).find((k) => SPECIES[k].building === b.kind);
     if (species) {

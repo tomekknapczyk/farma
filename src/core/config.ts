@@ -1,5 +1,5 @@
 import type {
-  BreedId, BuildingKind, CropId, GearSlot, ItemId, ProcessorKind, ProductId, RosetteColor, Season, SpeciesId, WeatherKind, WorkerLook,
+  BreedId, BuildingKind, CropId, GearSlot, ItemId, KeeperSpecies, ProcessorKind, ProductId, RosetteColor, Season, SpeciesId, WeatherKind, WorkerLook,
 } from './types';
 
 export const MAP_SIZE = 16;
@@ -197,6 +197,9 @@ export const HORSE_NAMES: string[] = [
 export const YEAR_MS = 4 * (SEASON_MS + TRANSITION_MS);
 
 /** Workers (spec 2-4): wage per hire/renewal; slots by level; rounds and walking speed in game time. */
+/** Species a keeper can look after, one keeper each (v3c). */
+export const KEEPER_SPECIES: KeeperSpecies[] = ['chicken', 'cow', 'sheep'];
+
 export const WORKERS = {
   wage: 1000,
   slots: [{ level: 8, n: 1 }, { level: 11, n: 2 }, { level: 14, n: 3 }],

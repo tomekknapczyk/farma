@@ -71,8 +71,8 @@ describe('barracks panel', () => {
 
   it('a need shows together with the seasons left; at contract end only „Koniec umowy”', () => {
     const t = setup(11);
-    t.addWorker({ need: 'feed', job: { kind: 'animals', buildingId: 'co' } });
-    t.addWorker({ name: 'Franek', need: 'input', job: { kind: 'miller', buildingId: 'mi' } });
+    t.addWorker({ need: 'feed', job: { kind: 'animals', species: 'chicken' } });
+    t.addWorker({ name: 'Franek', need: 'input', job: { kind: 'miller' } });
     t.addWorker({ name: 'Hela', contractUntilMs: t.c.state.timeMs, need: 'contract' });
     openBarracksPanel(t.c, t.scene, 'bk');
     const [a, b, c] = t.all('.worker-card');
@@ -130,11 +130,11 @@ describe('barracks panel', () => {
     openWorkerPanel(t.c, t.scene, 'w1');
     t.tap('Opiekun');
     t.tap('Kurnik');
-    expect(t.c.state.workers[0].job).toEqual({ kind: 'animals', buildingId: 'co' });
+    expect(t.c.state.workers[0].job).toEqual({ kind: 'animals', species: 'chicken' });
     openBarracksPanel(t.c, t.scene, 'bk');
     const card = t.q('.worker-card')!;
     expect(card.querySelector('img.job-icon:not(.off)')).not.toBeNull();
-    expect(card.textContent).toContain('Kurnik');
+    expect(card.textContent).toContain('Kura'); // v3c: Task 2 — temporary species label
     openBuildingPanel(t.c, t.scene, 'co');
     expect(t.q('.works-here')!.textContent).toBe('Pracuje tu: Bartek');
     openProcessorPanel(t.c, t.scene, 'mi');
@@ -158,8 +158,8 @@ describe('barracks panel', () => {
     expect(targets.map((b) => b.querySelector('.job-count')!.textContent)).toEqual(['1', '3']);
     expect(targets[1].querySelector('.job-count img')).not.toBeNull();
     targets[1].click();
-    expect(t.c.state.workers[0].job).toEqual({ kind: 'animals', buildingId: 'co2' });
-    expect(t.q('.worker-top .worker-job')!.textContent).toBe('Kurnik 2');
+    expect(t.c.state.workers[0].job).toEqual({ kind: 'animals', species: 'chicken' }); // v3c: Task 2
+    expect(t.q('.worker-top .worker-job')!.textContent).toBe('Kura');
     t.tap('Młynarz');
     expect(t.q('.btn.job-target .btn-label')!.textContent).toBe('Młyn'); // only one mill: no ordinal
     expect(t.q('.btn.job-target .job-count')).toBeNull(); // no animals in a mill
@@ -168,7 +168,7 @@ describe('barracks panel', () => {
 
   it('a building taken by another worker is greyed with their name', () => {
     const t = setup();
-    t.addWorker({ name: 'Bartek', job: { kind: 'miller', buildingId: 'mi' } });
+    t.addWorker({ name: 'Bartek', job: { kind: 'miller' } });
     t.addWorker({ name: 'Hela' });
     openProcessorPanel(t.c, t.scene, 'mi');
     expect(t.q('.works-here')!.textContent).toBe('Pracuje tu: Bartek');
@@ -208,7 +208,7 @@ describe('barracks panel', () => {
 
   it('Odpocznij clears the job', () => {
     const t = setup();
-    t.addWorker({ job: { kind: 'animals', buildingId: 'co' } });
+    t.addWorker({ job: { kind: 'animals', species: 'chicken' } });
     openWorkerPanel(t.c, t.scene, 'w1');
     t.tap('Odpocznij');
     expect(t.c.state.workers[0].job).toBeNull();

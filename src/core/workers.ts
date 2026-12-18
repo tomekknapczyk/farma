@@ -1,13 +1,15 @@
-import { BUILDINGS, CROPS, MAP_SIZE, PROCESSORS, WORKERS, WORKER_LOOKS, WORKER_NAMES, XP, YEAR_MS } from './config';
-import { collectProductBy, fillTroughBy, troughCap } from './animals';
+import {
+  BUILDINGS, CROPS, KEEPER_SPECIES, MAP_SIZE, PROCESSORS, SPECIES, WORKERS, WORKER_LOOKS, WORKER_NAMES, XP, YEAR_MS,
+} from './config';
+import { callVet, collectProductBy, fillTroughBy, troughCap } from './animals';
 import { canPlantNow, harvestBy, isReady, plantBy, water } from './crops';
 import { addXp, spend } from './economy';
 import { cleanName } from './horsecare';
 import { collectProcessorBy, loadProcessor } from './processors';
 import { newId } from './state';
 import type {
-  ActionResult, Building, BuildingKind, CropId, Ctx, Field, GameState, ProcessorKind, Rng, Worker, WorkerCandidate,
-  WorkerJob, WorkerNeed,
+  ActionResult, Building, BuildingKind, CropId, Ctx, Field, GameState, KeeperSpecies, ProcessorKind, Rng, Worker,
+  WorkerCandidate, WorkerJob, WorkerNeed,
 } from './types';
 
 /** Hire slots the barracks gives at the current level (0 without barracks). */
@@ -88,14 +90,21 @@ export function dismissWorker(s: GameState, ctx: Ctx, id: string): ActionResult 
   return { ok: true };
 }
 
-const ANIMAL_KINDS: BuildingKind[] = ['coop', 'barn', 'pen'];
 const MILLER_KINDS: BuildingKind[] = ['mill', 'dairy'];
+const isKeeperSpecies = (v: unknown): v is KeeperSpecies => (KEEPER_SPECIES as unknown[]).includes(v);
 
-/** Building kinds a building job may point at; null for farmer or an unknown kind (corrupt data). */
-function buildingKindsFor(kind: string): BuildingKind[] | null {
-  if (kind === 'animals') return ANIMAL_KINDS;
-  if (kind === 'miller') return MILLER_KINDS;
-  return null;
+/**
+ * The buildings a job covers, in s.buildings order: every building of the keeper's species (also ones built
+ * later), every mill and dairy for the miller, none for a farmer (or an unknown job).
+ */
+export function jobBuildings(s: GameState, job: WorkerJob): Building[] {
+  if (job.kind === 'animals') {
+    if (!isKeeperSpecies(job.species)) return [];
+    const kind = SPECIES[job.species].building;
+    return s.buildings.filter((b) => b.kind === kind);
+  }
+  if (job.kind === 'miller') return s.buildings.filter((b) => MILLER_KINDS.includes(b.kind));
+  return [];
 }
 
 /** Who works at this building or field (by id), if anyone. */
@@ -103,9 +112,13 @@ export function workerAt(s: GameState, targetId: string): Worker | undefined {
   return s.workers.find((w) => {
     const j = w.job;
     if (!j) return false;
-    return j.kind === 'farmer' ? j.fieldIds.includes(targetId) : j.buildingId === targetId;
+    return j.kind === 'farmer' ? j.fieldIds.includes(targetId) : jobBuildings(s, j).some((b) => b.id === targetId);
   });
 }
+
+/** Two jobs are the same post: the same species keeper, or the miller. */
+const samePost = (a: WorkerJob, b: WorkerJob) =>
+  a.kind === b.kind && (a.kind !== 'animals' || a.species === (b as typeof a).species);
 
 /** null clears the job. A worker may re-assign themselves onto what they already hold. */
 export function assignJob(s: GameState, ctx: Ctx, id: string, job: WorkerJob | null): ActionResult {
@@ -117,28 +130,32 @@ export function assignJob(s: GameState, ctx: Ctx, id: string, job: WorkerJob | n
     const check = checkJob(s, w, job);
     if (check) return { ok: false, reason: check };
   }
-  w.job = job === null ? null : { ...job, ...(job.kind === 'farmer' ? { fieldIds: [...job.fieldIds] } : {}) } as WorkerJob;
+  w.job = job === null ? null
+    : job.kind === 'farmer' ? { kind: 'farmer', crop: job.crop, fieldIds: [...job.fieldIds] }
+      : job.kind === 'animals' ? { kind: 'animals', species: job.species } : { kind: 'miller' };
   w.need = null;
   w.nextActMs = s.timeMs;
   return { ok: true };
 }
 
+/** Keepers: one per species, species unlocked by level; miller: one per farm. No buildings yet is fine (rests). */
 function checkJob(s: GameState, w: Worker, job: WorkerJob): 'invalid' | 'locked' | 'occupied' | null {
-  const taken = (targetId: string) => {
-    const o = workerAt(s, targetId);
-    return o !== undefined && o.id !== w.id;
-  };
   if (job.kind === 'farmer') {
+    const taken = (targetId: string) => {
+      const o = workerAt(s, targetId);
+      return o !== undefined && o.id !== w.id;
+    };
     const ids = job.fieldIds;
     if (!Object.hasOwn(CROPS, job.crop) || ids.length < 1 || ids.length > WORKERS.farmerFields) return 'invalid';
     if (new Set(ids).size !== ids.length || !ids.every((f) => s.fields.some((v) => v.id === f))) return 'invalid';
     if (s.level < CROPS[job.crop as CropId].level) return 'locked';
     return ids.some(taken) ? 'occupied' : null;
   }
-  const kinds = buildingKindsFor(job.kind);
-  const b = s.buildings.find((v) => v.id === job.buildingId);
-  if (!kinds || !b || !kinds.includes(b.kind)) return 'invalid';
-  return taken(b.id) ? 'occupied' : null;
+  if (job.kind === 'animals') {
+    if (!isKeeperSpecies(job.species)) return 'invalid';
+    if (s.level < SPECIES[job.species].level) return 'locked';
+  } else if (job.kind !== 'miller') return 'invalid';
+  return s.workers.some((o) => o.id !== w.id && o.job && samePost(o.job, job)) ? 'occupied' : null;
 }
 
 export function contractLeftMs(s: GameState, w: Worker): number {
@@ -169,11 +186,11 @@ export function updateWorkers(s: GameState, ctx: Ctx, dt: number): void {
     }
     if (w.working && s.timeMs >= w.nextActMs - ROUND_MS[job.kind] + WORKERS.workMs) w.working = false;
     if (job.kind === 'farmer') updateFarmer(s, ctx, w, job, dt);
-    else updateAtBuilding(s, ctx, w, s.buildings.find((b) => b.id === job.buildingId)!, dt);
+    else updateRounds(s, ctx, w, job, dt);
   }
 }
 
-/** The job's building / fields still exist (a loaded copy may have lost them). Two workers on one target are tolerated. */
+/** The job still fits the farm (a loaded copy may have lost fields). Two workers on one post are tolerated. */
 function jobStillValid(s: GameState, job: WorkerJob): boolean {
   if (job.kind === 'farmer') {
     // Unlike the load-time repairJob (which filters out missing fields), any missing field drops the whole job:
@@ -181,9 +198,8 @@ function jobStillValid(s: GameState, job: WorkerJob): boolean {
     return Object.hasOwn(CROPS, job.crop) && Array.isArray(job.fieldIds)
       && job.fieldIds.every((id) => s.fields.some((f) => f.id === id));
   }
-  const kinds = buildingKindsFor(job.kind);
-  const b = s.buildings.find((v) => v.id === job.buildingId);
-  return kinds !== null && b !== undefined && kinds.includes(b.kind);
+  if (job.kind === 'animals') return isKeeperSpecies(job.species);
+  return job.kind === 'miller';
 }
 
 function goHome(s: GameState, w: Worker, need: WorkerNeed | null): void {
@@ -214,28 +230,79 @@ function walk(w: Worker, dt: number): boolean {
 }
 
 const clampTile = (v: number) => Math.min(MAP_SIZE - 1, Math.max(0, v));
+/** The spot in front of a building, shifted sideways by a stroll step. */
+const spotX = (b: Building, wander = 0) => clampTile(b.x + 1 + wander);
+const spotY = (b: Building) => clampTile(b.y + 2);
 
-/** Keeper and miller: stand in front of the building, act once per round. */
-function updateAtBuilding(s: GameState, ctx: Ctx, w: Worker, b: Building, dt: number): void {
-  const round = ROUND_MS[w.job!.kind];
-  if (!w.working) { // the next stroll step waits until the work animation is over
-    w.tx = clampTile(b.x + 1 + WANDER[Math.floor(w.nextActMs / round) % WANDER.length]);
-    w.ty = clampTile(b.y + 2);
+/** The building whose spot (any stroll step) is at (x, y): where a keeper/miller stands or is heading. */
+function buildingAtSpot(list: Building[], x: number, y: number): Building | undefined {
+  return list.find((b) => y === spotY(b) && Math.abs(x - spotX(b)) <= 0.5);
+}
+
+/**
+ * Keeper and miller (v3c spec 3.1, 3.3): once per round pick the next building with work (s.buildings order,
+ * starting after the one at the worker's spot, round and round), walk there and work on arrival. Nothing to do:
+ * stand by the last building with a little stroll. No building of the job: rest at the barracks.
+ */
+function updateRounds(s: GameState, ctx: Ctx, w: Worker, job: Exclude<WorkerJob, { kind: 'farmer' }>, dt: number): void {
+  const list = jobBuildings(s, job);
+  if (list.length === 0) {
+    goHome(s, w, null);
+    walk(w, dt);
+    return;
   }
-  walk(w, dt);
-  if (standing(w) && s.timeMs >= w.nextActMs) {
-    if (w.job!.kind === 'animals') keeperRound(s, ctx, b);
+  const round = ROUND_MS[job.kind];
+  const hasWork = (b: Building) => (job.kind === 'animals' ? keeperHasWork(s, b) : millerHasWork(s, b));
+  const work = (b: Building) => {
+    if (job.kind === 'animals') keeperRound(s, ctx, b);
     else millerRound(s, ctx, b);
     w.working = true;
     w.nextActMs = s.timeMs + round;
+  };
+  const cur = buildingAtSpot(list, w.tx, w.ty);
+  if (s.timeMs >= w.nextActMs && (standing(w) || !cur)) {
+    const here = cur ? list.indexOf(cur) : -1;
+    let pick: Building | undefined;
+    for (let i = 0; i < list.length && !pick; i++) {
+      const b = list[(here + 1 + i) % list.length];
+      if (hasWork(b)) pick = b;
+    }
+    if (pick && pick === cur) work(pick);
+    else if (pick) {
+      w.tx = spotX(pick);
+      w.ty = spotY(pick);
+    } else {
+      // nothing to do: a stroll step by the last building (the first one when coming from the barracks)
+      const b = cur ?? list[0];
+      w.nextActMs = s.timeMs + round;
+      w.tx = spotX(b, WANDER[Math.floor(w.nextActMs / round) % WANDER.length]);
+      w.ty = spotY(b);
+    }
   }
-  w.need = w.job!.kind === 'animals' ? keeperNeed(s, b) : millerNeed(s, b);
+  if (walk(w, dt) && s.timeMs >= w.nextActMs) {
+    const b = buildingAtSpot(list, w.x, w.y);
+    if (b && hasWork(b)) work(b);
+  }
+  w.need = job.kind === 'animals' ? keeperNeed(s, list) : millerNeed(s, list);
 }
 
+const vetFor = (s: GameState, b: Building) =>
+  s.animals.filter((a) => a.buildingId === b.id && a.sick && a.species !== 'horse');
+const lowTrough = (b: Building) => b.trough < troughCap(b) / 2;
+const hasFeed = (s: GameState, b: Building) => BUILDINGS[b.kind].feeds.some((item) => s.storage[item] > 0);
+
+function keeperHasWork(s: GameState, b: Building): boolean {
+  if (s.animals.some((a) => a.buildingId === b.id && a.productReady)) return true;
+  if (lowTrough(b) && hasFeed(s, b)) return true;
+  return vetFor(s, b).some((a) => s.coins >= SPECIES[a.species].vet);
+}
+
+/** Collect (no XP), call the vet for sick animals while there are coins (no XP), top up a trough below half. */
 function keeperRound(s: GameState, ctx: Ctx, b: Building): void {
   for (const a of s.animals) if (a.buildingId === b.id && a.productReady) collectProductBy(s, ctx, a.id, true);
+  for (const a of vetFor(s, b)) if (s.coins >= SPECIES[a.species].vet) callVet(s, ctx, a.id);
   const cap = troughCap(b);
-  if (b.trough >= cap / 2) return;
+  if (!lowTrough(b)) return;
   // largest stock first; the stable sort keeps the config order on ties
   const feeds = [...BUILDINGS[b.kind].feeds].sort((p, q) => s.storage[q] - s.storage[p]);
   for (const item of feeds) {
@@ -244,10 +311,16 @@ function keeperRound(s: GameState, ctx: Ctx, b: Building): void {
   }
 }
 
-function keeperNeed(s: GameState, b: Building): WorkerNeed | null {
-  if (s.animals.some((a) => a.buildingId === b.id && a.sick)) return 'sick';
-  const noFeed = BUILDINGS[b.kind].feeds.every((item) => s.storage[item] <= 0);
-  return b.trough < troughCap(b) / 2 && noFeed ? 'feed' : null;
+/** First need by priority over all the keeper's buildings: a sick animal without coins for the vet, then no feed. */
+function keeperNeed(s: GameState, list: Building[]): WorkerNeed | null {
+  if (list.some((b) => vetFor(s, b).some((a) => s.coins < SPECIES[a.species].vet))) return 'sick';
+  return list.some((b) => lowTrough(b) && !hasFeed(s, b)) ? 'feed' : null;
+}
+
+function millerHasWork(s: GameState, b: Building): boolean {
+  if (!b.proc) return false;
+  const def = PROCESSORS[b.kind as ProcessorKind];
+  return b.proc.ready > 0 || (b.proc.queued < def.queueCap && s.storage[def.input] >= def.inputQty);
 }
 
 function millerRound(s: GameState, ctx: Ctx, b: Building): void {
@@ -255,9 +328,11 @@ function millerRound(s: GameState, ctx: Ctx, b: Building): void {
   loadProcessor(s, ctx, b.id, PROCESSORS[b.kind as ProcessorKind].queueCap);
 }
 
-function millerNeed(s: GameState, b: Building): WorkerNeed | null {
-  const def = PROCESSORS[b.kind as ProcessorKind];
-  return b.proc && b.proc.queued === 0 && s.storage[def.input] < def.inputQty ? 'input' : null;
+function millerNeed(s: GameState, list: Building[]): WorkerNeed | null {
+  return list.some((b) => {
+    const def = PROCESSORS[b.kind as ProcessorKind];
+    return b.proc && b.proc.queued === 0 && s.storage[def.input] < def.inputQty;
+  }) ? 'input' : null;
 }
 
 type FieldTask = 'harvest' | 'sow' | 'water' | 'coins' | null;

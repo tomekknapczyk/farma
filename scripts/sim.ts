@@ -26,7 +26,7 @@ import { buyHarvester, useHarvester } from '../src/core/harvester';
 import { buyHorse, sellHorse } from '../src/core/horses';
 import { currentCompetition, canTrain, finishCompetition, finishTraining, hasArena, startCompetition } from '../src/core/arena';
 import { brushHorse, cleanHooves } from '../src/core/horsecare';
-import { assignJob, hireCandidates, hireWorker, renewWorker, workerAt, workerSlots } from '../src/core/workers';
+import { assignJob, hireCandidates, hireWorker, jobBuildings, renewWorker, workerAt, workerSlots } from '../src/core/workers';
 import { buyCrop, marketPrice } from '../src/core/market';
 import { buyParcel, canPlace } from '../src/core/map';
 import { fulfillOrder, discardOrder } from '../src/core/orders';
@@ -104,12 +104,12 @@ function workerStep(s: GameState, ctx: Ctx): void {
   const mill = s.buildings.find((b) => b.kind === 'mill');
   for (const w of s.workers) {
     if (w.job || s.timeMs >= w.contractUntilMs) continue;
-    if (kb && !workerAt(s, kb.id) && s.animals.some((a) => a.buildingId === kb.id)) { assignJob(s, ctx, w.id, { kind: 'animals', buildingId: kb.id }); continue; }
+    if (kb && !workerAt(s, kb.id) && s.animals.some((a) => a.buildingId === kb.id)) { assignJob(s, ctx, w.id, { kind: 'animals', species: kb.kind === 'barn' ? 'cow' : 'chicken' }); continue; } // v3c: Task 2
     if (!s.workers.some((o) => o.job?.kind === 'farmer') && s.fields.length >= WORKERS.farmerFields) {
       const ids = s.fields.slice(0, WORKERS.farmerFields).map((f) => f.id);
       if (assignJob(s, ctx, w.id, { kind: 'farmer', crop: 'wheat', fieldIds: ids }).ok) continue;
     }
-    if (mill && !workerAt(s, mill.id)) assignJob(s, ctx, w.id, { kind: 'miller', buildingId: mill.id });
+    if (mill && !workerAt(s, mill.id)) assignJob(s, ctx, w.id, { kind: 'miller' }); // v3c: Task 2
   }
 }
 
@@ -122,7 +122,7 @@ function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number; seen: Map<string
   const farmed = new Set<string>(), tended = new Set<string>();
   for (const w of active) {
     if (w.job!.kind === 'farmer') (w.job as { fieldIds: string[] }).fieldIds.forEach((id) => farmed.add(id));
-    else tended.add((w.job as { buildingId: string }).buildingId);
+    else for (const b of jobBuildings(s, w.job!)) tended.add(b.id); // v3c: Task 2
   }
   const mine = s.fields.filter((f) => !farmed.has(f.id));
   if (s.hasHarvester) {

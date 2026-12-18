@@ -27,10 +27,10 @@ describe('save', () => {
   it('rejects bad JSON', () => { expect(deserialize('{')).toBeNull(); });
   it('rejects wrong version', () => {
     expect(deserialize(JSON.stringify({ ...createInitialState(1), version: 0 }))).toBeNull();
-    expect(deserialize(JSON.stringify({ ...createInitialState(1), version: 5 }))).toBeNull();
-    expect(deserialize(JSON.stringify({ ...createInitialState(1), version: '4' }))).toBeNull();
+    expect(deserialize(JSON.stringify({ ...createInitialState(1), version: 6 }))).toBeNull();
+    expect(deserialize(JSON.stringify({ ...createInitialState(1), version: '5' }))).toBeNull();
   });
-  it('v4 round-trip keeps version 4 and the v2 + v3 fields', () => {
+  it('v5 round-trip keeps version 5 and the v2 + v3 fields', () => {
     const s = createInitialState(1);
     s.hasHarvester = true; s.ordersAtMs = 1234;
     s.orders = [{ id: 'o1', items: { wheat: 5, wool: 2 }, coins: 99, xp: 12 }];
@@ -42,7 +42,8 @@ describe('save', () => {
     s.competition = { year: 1, season: 'summer', done: false };
     const r = deserialize(serialize(s));
     expect(r).toEqual(s);
-    expect(r!.version).toBe(4);
+    expect(r!.version).toBe(5);
+    expect(SAVE_VERSION).toBe(5);
   });
   it('rejects wrong parcels length', () => {
     const s = { ...createInitialState(1), parcels: [true, false, false] };
@@ -84,8 +85,8 @@ describe('save', () => {
     expect(l.level).toBe(5);
     expect(l.xp).toBe(3575);
   });
-  it('loadGame on a newer version (5): read-only fresh farm, writes nothing at all', () => {
-    const raw = JSON.stringify({ ...createInitialState(1), version: 5, coins: 777, futureField: { x: 1 } });
+  it('loadGame on a newer version (6): read-only fresh farm, writes nothing at all', () => {
+    const raw = JSON.stringify({ ...createInitialState(1), version: 6, coins: 777, futureField: { x: 1 } });
     const st = fakeStore({ [SAVE_KEY]: raw });
     const r = loadGame(st, 1);
     expect(r.readOnly).toBe(true);
@@ -94,7 +95,7 @@ describe('save', () => {
     expect(st.data[SAVE_KEY]).toBe(raw);
     expect(st.setItem).not.toHaveBeenCalled();
   });
-  it('loadGame on a v4 save writes no backup', () => {
+  it('loadGame on a v5 save writes no backup', () => {
     const st = fakeStore();
     saveGame(st, createInitialState(1));
     st.setItem.mockClear();
