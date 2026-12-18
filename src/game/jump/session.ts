@@ -1,5 +1,6 @@
 /**
- * Phaser-free lifecycle pieces of the jump mini-game (JumpScene), kept here so they can be unit-tested.
+ * Phaser-free lifecycle pieces of the mini-games (JumpScene and the v3c trainings, via ../sceneKit), kept here so
+ * they can be unit-tested.
  */
 
 export type JumpOutcome = 'finish' | 'cancel';
@@ -19,12 +20,13 @@ export interface JumpHost {
  */
 export class JumpSession {
   private outcome: JumpOutcome | null = null;
-  private clean = 0;
+  private score = 0;
+  private max = 0;
   private settled = false;
 
   constructor(
     private host: JumpHost,
-    private cb: { onFinish(clean: number): void; onCancel(): void },
+    private cb: { onFinish(score: number, max: number): void; onCancel(): void },
   ) {}
 
   open(): void {
@@ -36,11 +38,12 @@ export class JumpSession {
     return this.outcome !== null || this.settled;
   }
 
-  /** Records how the run ended (first call wins). Returns false if it was already ending. */
-  end(how: JumpOutcome, clean = 0): boolean {
+  /** Records how the run ended and its result, score out of max (first call wins). False if it was already ending. */
+  end(how: JumpOutcome, score = 0, max = 0): boolean {
     if (this.closing) return false;
     this.outcome = how;
-    this.clean = clean;
+    this.score = score;
+    this.max = max;
     return true;
   }
 
@@ -50,7 +53,7 @@ export class JumpSession {
     this.settled = true;
     this.host.pauseFarm(false);
     this.host.setFarmUiHidden(false);
-    if (this.outcome === 'finish') this.cb.onFinish(this.clean);
+    if (this.outcome === 'finish') this.cb.onFinish(this.score, this.max);
     else this.cb.onCancel();
   }
 }

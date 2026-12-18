@@ -2,6 +2,7 @@
 import type {
   BreedId, BuildingKind, CropId, GearSlot, ItemId, Reason, RosetteColor, Season, KeeperSpecies, SpeciesId, WorkerNeed,
 } from '../core/types';
+import type { TrainingKind } from '../game/train/progress';
 
 const ITEM: Record<ItemId, string> = {
   wheat: 'Pszenica', carrot: 'Marchew', corn: 'Kukurydza', pumpkin: 'Dynia', egg: 'Jajko', milk: 'Mleko',
@@ -199,7 +200,10 @@ export const T = {
     missed: 'Przegapione zawody',
     nextSeason: 'Następne w kolejnej porze',
     last: (place: number, name: string, season: Season) => `Ostatnio: ${place}. miejsce — ${name} (${SEASON[season]})`,
-    trained: (n: number) => `Czyste skoki: ${n}`,
+    /** toast after a training: points 0..of (spec 4.1) */
+    trained: (n: number, of: number) => `Punkty: ${n}/${of}`,
+    /** the four trainings (spec 4.1), panel order */
+    kinds: { jumps: 'Skoki', slalom: 'Slalom', cross: 'Cross', treats: 'Przysmaki' } as Record<TrainingKind, string>,
   },
   result: {
     title: 'Wynik zawodów',
@@ -253,5 +257,25 @@ export const T = {
     next: 'Dalej',
     result: (clean: number, of: number) => `Czyste skoki: ${clean}/${of}`,
     clean: (n: number) => `✓ ${n}`,
+  },
+
+  // v3c trainings (spec 4.4–4.7): shared result card and the per-game lines
+  train: {
+    /** result card of a training: points 0..of */
+    points: (n: number, of: number) => `Punkty: ${n}/${of}`,
+    /** the raw result under the points */
+    result: {
+      jumps: (n: number, of: number) => `Czyste skoki: ${n}/${of}`,
+      slalom: (n: number, of: number) => `Chorągiewki: ${n}/${of}`,
+      cross: (n: number, of: number) => `Czyste przeszkody: ${n}/${of}`,
+      treats: (n: number, of: number) => `Przysmaki: ${n}/${of}`,
+    } as Record<TrainingKind, (n: number, of: number) => string>,
+    slalomHint: 'Stuknij górę lub dół',
+    far: '▲ Górą',
+    near: '▼ Dołem',
+    crossHint: 'Stuknij = skok',
+    treatsStart: 'Dotknij, aby zacząć',
+    treatsHint: 'Prowadź palcem',
+    treatsScore: (n: number) => `Punkty: ${n}`,
   },
 };

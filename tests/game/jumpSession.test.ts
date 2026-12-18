@@ -21,17 +21,17 @@ describe('JumpSession (exit contract)', () => {
     const { h, api } = host(c);
     const seen: unknown[] = [];
     const s = new JumpSession(api, {
-      onFinish: (n) => seen.push({ n, paused: c.paused, asleep: h.farmAsleep, hidden: h.uiHidden }),
+      onFinish: (n, max) => seen.push({ n, max, paused: c.paused, asleep: h.farmAsleep, hidden: h.uiHidden }),
       onCancel: () => seen.push('cancel'),
     });
     s.open();
     expect(c.paused).toBe(true);
     expect(h.uiHidden).toBe(true);
-    expect(s.end('finish', 7)).toBe(true);
+    expect(s.end('finish', 7, 8)).toBe(true);
     expect(s.closing).toBe(true);
     expect(seen).toEqual([]); // not before the scene has shut down
     s.shutdown();
-    expect(seen).toEqual([{ n: 7, paused: false, asleep: false, hidden: false }]);
+    expect(seen).toEqual([{ n: 7, max: 8, paused: false, asleep: false, hidden: false }]);
     s.shutdown(); // idempotent
     expect(seen).toHaveLength(1);
   });
