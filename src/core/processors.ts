@@ -25,6 +25,11 @@ export function loadProcessor(s: GameState, _ctx: Ctx, buildingId: string, batch
 
 /** Moves all finished products to storage and awards XP. n = amount collected. */
 export function collectProcessor(s: GameState, ctx: Ctx, buildingId: string): ActionResult {
+  return collectProcessorBy(s, ctx, buildingId, false);
+}
+
+/** collectProcessor's rules; a worker (byWorker) earns no XP and its gain event has no xp. */
+export function collectProcessorBy(s: GameState, ctx: Ctx, buildingId: string, byWorker: boolean): ActionResult {
   const p = procOf(s, buildingId);
   if (!p) return { ok: false, reason: 'invalid' };
   const proc = p.b.proc!;
@@ -34,8 +39,12 @@ export function collectProcessor(s: GameState, ctx: Ctx, buildingId: string): Ac
   const xp = n * PRODUCTS[output].xp;
   s.storage[output] += n;
   proc.ready = 0;
-  addXp(s, ctx, xp);
-  ctx.events.push({ type: 'gain', x: p.b.x, y: p.b.y, item: output, qty: n, xp });
+  if (byWorker) {
+    ctx.events.push({ type: 'gain', x: p.b.x, y: p.b.y, item: output, qty: n });
+  } else {
+    addXp(s, ctx, xp);
+    ctx.events.push({ type: 'gain', x: p.b.x, y: p.b.y, item: output, qty: n, xp });
+  }
   return { ok: true, n };
 }
 
