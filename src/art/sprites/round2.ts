@@ -38,7 +38,7 @@ export const HORSE_MASK = [
 ];
 
 /** Friesian: long wavy mane down the neck, a long tail and feathered (hairy) feet. */
-const FRIESIAN_MASK = [
+export const FRIESIAN_MASK = [
   '........................',
   '......H.H...............',
   '.....MHHHM..............',
@@ -84,7 +84,7 @@ export const FOAL_MASK = [
 
 export interface Breed { H: Mat; h: Mat; M: Mat; W: Mat | string; N: Mat | string; F: Mat; S: string }
 
-const BREEDS: Record<string, Breed> = {
+export const BREEDS: Record<string, Breed> = {
   // brown pony with a cream mane (as in round 1)
   pony: {
     H: { fill: 'b', light: 't', shade: 'B', line: 'p' },
@@ -125,7 +125,7 @@ export function blanketMask(mask: string[], top: number, bottom: number, x0: num
   }).join(''));
 }
 
-const BLANKETS: Record<string, Mat> = {
+export const BLANKETS: Record<string, Mat> = {
   pony: { fill: 'r', light: 'R', shade: 'p', line: 'p' },
   arabian: { fill: 'l', light: 'L', shade: 'u', line: 'i' },
   friesian: { fill: 'd', light: 'g', shade: 'D', line: 'c' },

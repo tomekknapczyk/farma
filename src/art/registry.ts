@@ -6,11 +6,13 @@ import { PLACEHOLDERS } from './sprites/placeholders';
 import { ROUND1 } from './sprites/round1';
 import { ROUND2 } from './sprites/round2';
 import { ROUND3 } from './sprites/round3';
+import { ROUND4 } from './sprites/round4';
 
 const CROPS = ['wheat', 'carrot', 'corn', 'pumpkin', 'potato', 'sunflower', 'strawberry'];
 const BREEDS = ['pony', 'arabian', 'friesian', 'haflinger', 'appaloosa'];
 
-export const TEXTURE_KEYS: readonly string[] = [
+/** v1-v2 keys: each has a placeholder (placeholders.ts) and real art from rounds 1-3. */
+export const PLACEHOLDER_KEYS: readonly string[] = [
   'tile-grass', 'tile-locked', 'field-dry', 'field-wet',
   ...CROPS.flatMap((c) => [0, 1, 2, 3].map((n) => `crop-${c}-${n}`)),
   'bld-coop', 'bld-barn', 'bld-stable', 'bld-pen', 'bld-mill', 'bld-dairy', 'mill-sails',
@@ -26,12 +28,30 @@ export const TEXTURE_KEYS: readonly string[] = [
     .map((i) => `icon-${i}`),
 ];
 
+/**
+ * v3a keys (round 4): drawn directly as real art, so they have no placeholder. Gear overlays and
+ * the side-view (mini-game) sprites are not map objects and have no seasonal variants.
+ */
+export const ROUND4_KEYS: readonly string[] = [
+  'bld-arena',
+  ...['blanket', 'saddle', 'ribbon', 'halter'].flatMap((g) => [`gear-${g}`, `gear-side-${g}`]),
+  ...BREEDS.flatMap((b) => ['run0', 'run1', 'run2', 'run3', 'jump'].map((f) => `jump-horse-${b}-${f}`)),
+  'fence-rail', 'fence-rail-down', 'fence-oxer', 'fence-oxer-down',
+  ...['spring', 'summer', 'autumn', 'winter'].map((s) => `jump-bg-${s}`),
+  ...['brush', 'hoof', 'heart-half', 'heart-empty', 'star-skill', 'star-skill-empty', 'rosette-gold', 'rosette-silver',
+    'rosette-bronze', 'trophy', 'market', 'gear', 'sad'].map((i) => `icon-${i}`),
+];
+
+/** Every texture key the game draws (seasonal `@` variants not listed). */
+export const TEXTURE_KEYS: readonly string[] = [...PLACEHOLDER_KEYS, ...ROUND4_KEYS];
+
 /** All pixel-map art: placeholders, overridden key by key by the real art rounds (registered later). */
 export const SPRITES: Record<string, PixelSprite> = {
   ...PLACEHOLDERS,
   ...Object.fromEntries(ROUND1.map((sp) => [sp.key, sp])),
   ...Object.fromEntries(ROUND2.map((sp) => [sp.key, sp])),
   ...Object.fromEntries(ROUND3.map((sp) => [sp.key, sp])),
+  ...Object.fromEntries(ROUND4.map((sp) => [sp.key, sp])),
 };
 
 /** Every key that has art: all sprites (incl. seasonal `key@season` variants) plus manifest PNGs. */

@@ -70,7 +70,7 @@ export function unlockIcon(key: string): string {
   const [kind, id] = key.split(':');
   switch (kind) {
     case 'crop': return `crop-${id}-3`;
-    case 'building': return id === 'arena' ? 'bld-stable' : `bld-${id}`; // v3a: Task 6/8 (no bld-arena sprite yet)
+    case 'building': return `bld-${id}`;
     case 'species': return id;
     case 'breed': return `horse-${id}`;
     case 'parcels': return 'icon-parcel';
