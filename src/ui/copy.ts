@@ -1,5 +1,5 @@
 /** Every player-visible string. Short labels only (spec 3.2: mało tekstu). */
-import type { BreedId, BuildingKind, CropId, ItemId, Reason, SpeciesId } from '../core/types';
+import type { BreedId, BuildingKind, CropId, GearSlot, ItemId, Reason, RosetteColor, Season, SpeciesId } from '../core/types';
 
 const ITEM: Record<ItemId, string> = {
   wheat: 'Pszenica', carrot: 'Marchew', corn: 'Kukurydza', pumpkin: 'Dynia', egg: 'Jajko', milk: 'Mleko',
@@ -16,8 +16,19 @@ const BREED: Record<BreedId, string> = {
 const BUILDING: Record<BuildingKind, string> = {
   coop: 'Kurnik', barn: 'Obórka', stable: 'Stajnia',
   pen: 'Owczarnia', mill: 'Młyn', dairy: 'Mleczarnia',
-  arena: 'Ujeżdżalnia', // v3a: Task 6/8 (placeholder until the arena UI lands)
+  arena: 'Ujeżdżalnia',
 };
+
+const SEASON: Record<Season, string> = { spring: 'Wiosna', summer: 'Lato', autumn: 'Jesień', winter: 'Zima' };
+const SLOT: Record<GearSlot, string> = { blanket: 'Derka', saddle: 'Siodło', ribbon: 'Wstążki', halter: 'Kantar' };
+const ROSETTE: Record<RosetteColor, string> = { gold: 'Złota', silver: 'Srebrna', bronze: 'Brązowa' };
+/** "m:ss" of a game-time wait. */
+const mmss = (ms: number) => {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+};
+/** 7.5 -> "7,5" (one decimal, Polish comma; whole numbers without one). */
+const score = (n: number) => (Math.round(n * 10) / 10).toLocaleString('pl-PL', { maximumFractionDigits: 1 });
 
 const REASON: Record<Exclude<Reason, 'locked'>, string> = {
   'no-money': 'Za mało monet',
@@ -134,6 +145,71 @@ export const T = {
   safetyNet: 'Prezent: nasiona',
   safetyNetWinter: 'Prezent: pszenica i monety',
   gainXp: (n: number) => `+${n} XP`,
+
+  season: SEASON,
+  wait: mmss,
+
+  // shop tabs (spec 3, 4.5)
+  tab: { buy: 'Kup', sell: 'Sprzedaj', market: 'Targ', gear: 'Stroje' },
+  market: {
+    buyFor: (n: number, coins: number) => `Kup ${n} → ${coins}`,
+    afford: 'Za tyle monet',
+    winter: 'Drożej zimą',
+    offSeason: 'Poza sezonem',
+    empty: 'Brak plonów',
+  },
+  gear: {
+    slot: SLOT,
+    owned: 'Kupione',
+    none: 'Brak',
+  },
+  rosette: ROSETTE,
+
+  // horse panel (spec 4.1, 4.2)
+  horse: {
+    rename: 'Zmień',
+    brush: 'Szczotka',
+    hooves: 'Kopyta',
+    carrot: 'Marchewka',
+    brushHint: 'Przesuwaj palcem po koniu',
+    hoovesHint: 'Stuknij kopyta po kolei',
+    outfit: 'Strój',
+    foal: 'Źrebak',
+    resting: (ms: number) => `Odpoczywa ${mmss(ms)}`,
+  },
+  name: {
+    title: 'Jak ma na imię?',
+    random: 'Losuj',
+    ok: 'OK',
+  },
+
+  // arena (spec 4.3, 4.4)
+  arena: {
+    pick: 'Wybierz konia',
+    train: 'Trening',
+    noHorse: 'Brak koni',
+    competition: (season: Season) => `Zawody: ${SEASON[season]}`,
+    start: 'Start',
+    finish: 'Dokończ zawody',
+    done: 'Odbyte',
+    missed: 'Przegapione zawody',
+    nextSeason: 'Następne w kolejnej porze',
+    last: (place: number, name: string, season: Season) => `Ostatnio: ${place}. miejsce — ${name} (${SEASON[season]})`,
+    trained: (n: number) => `Czyste skoki: ${n}`,
+  },
+  result: {
+    title: 'Wynik zawodów',
+    place: (n: number) => `${n}. miejsce!`,
+    thanks: 'Brawo za udział!',
+    you: 'Ty',
+    rivals: ['Błyskawica', 'Rubin', 'Mewa', 'Tornado'],
+    score,
+  },
+  cabinet: {
+    title: 'Gablota',
+    empty: 'Jeszcze bez pucharów',
+    trophy: (name: string, season: Season, year: number, place: number) => `${name} — ${SEASON[season]}, rok ${year + 1} — ${place}. miejsce`,
+  },
 
   // jump mini-game (spec 4.3)
   jump: {

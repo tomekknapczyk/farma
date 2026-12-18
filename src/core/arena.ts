@@ -4,6 +4,9 @@ import { getSeasonInfo } from './seasons';
 import { newId } from './state';
 import type { ActionResult, Animal, Ctx, GameState, Season } from './types';
 
+/** Filled by finishCompetition for the result screen: the player's score and the 4 rival scores it was ranked against. */
+export interface CompetitionScores { score: number; rivals: number[] }
+
 const YEAR_MS = 4 * (SEASON_MS + TRANSITION_MS);
 
 export function hasArena(s: GameState): boolean {
@@ -71,9 +74,12 @@ export function startCompetition(s: GameState, _ctx: Ctx, horseId: string): Acti
 
 /**
  * Settles the competition opened by startCompetition (whatever the season is now; the trophy gets the start pair).
- * Returns `{ ok: true, n: place }`, place 1..(rivals+1). Rival scores use ctx.rng only.
+ * Returns `{ ok: true, n: place }`, place 1..(rivals+1) = 1 + rivals scoring above the player. Rival scores use
+ * ctx.rng only (one draw each). `out` (optional) receives the player's score and the rival scores (result screen).
  */
-export function finishCompetition(s: GameState, ctx: Ctx, horseId: string, clean: number): ActionResult {
+export function finishCompetition(
+  s: GameState, ctx: Ctx, horseId: string, clean: number, out?: CompetitionScores,
+): ActionResult {
   const comp = s.competition;
   const a = s.animals.find((v) => v.id === horseId);
   if (!comp || comp.done || !a || a.species !== 'horse') return { ok: false, reason: 'invalid' };
@@ -82,9 +88,13 @@ export function finishCompetition(s: GameState, ctx: Ctx, horseId: string, clean
     + ((a.happiness ?? 0) >= 3 ? COMPETITION.fullHeartsBonus : 0);
   const lo = Math.min(6 + held, 9), hi = Math.min(9 + held, 12);
   let place = 1;
+  const rivals: number[] = [];
   for (let i = 0; i < COMPETITION.rivals; i++) {
-    if (lo + ctx.rng.next() * (hi - lo) > score) place++;
+    const r = lo + ctx.rng.next() * (hi - lo);
+    rivals.push(r);
+    if (r > score) place++;
   }
+  if (out) { out.score = score; out.rivals = rivals; }
   const prize = COMPETITION.prizes[place - 1];
   const coins = prize ? prize.coins : COMPETITION.restCoins;
   const xp = prize ? prize.xp : COMPETITION.restXp;

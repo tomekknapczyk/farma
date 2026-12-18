@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { createMusic, loadMusicPref } from './audio/music';
 import { getSeasonInfo } from './core/seasons';
+import type { GameEvent } from './core/types';
 import { GameController } from './game/controller';
-import { FarmScene } from './game/FarmScene';
+import { EV_GAME_EVENT, FarmScene } from './game/FarmScene';
 import { idealTakeoffX } from './game/jump/physics';
 import { JUMP_SCENE, JumpScene, launchJump, type JumpMode } from './game/JumpScene';
 import { openStore } from './game/storage';
@@ -10,6 +11,7 @@ import { T } from './ui/copy';
 import { setUiRoot } from './ui/dom';
 import { mountHud } from './ui/hud';
 import { mountLevelUp } from './ui/levelup';
+import { onBornEvent } from './ui/namePrompt';
 import { mountParentMenu } from './ui/parentMenu';
 import { openShop } from './ui/shop';
 import { mountNotifications, showToast } from './ui/toast';
@@ -57,6 +59,7 @@ function mountUi(scene: FarmScene): void {
   mountToolbar(ui, controller, scene);
   mountNotifications(scene, controller);
   mountLevelUp(scene);
+  scene.events.on(EV_GAME_EVENT, (e: GameEvent) => onBornEvent(controller, e)); // foals get a name prompt
   if (!persistent) showToast(T.noSave, 'error'); // progress lives only until the page closes
   if (controller.readOnly) showToast(T.updateGame, 'error'); // save is from a newer version: nothing is written
   if (params.debug) {

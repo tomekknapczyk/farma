@@ -163,6 +163,19 @@ describe('competitions', () => {
     startCompetition(s, c, 'h1');
     expect(finishCompetition(s, c, 'h1', 6)).toEqual({ ok: true, n: 1 });
   });
+  it('reports the player score and the rival scores through `out` (place = 1 + rivals above)', () => {
+    const s = farm();
+    addHorse(s, { skill: 25, happiness: 3 }); // 2 stars -> +1, full hearts -> +0.5
+    // held 0 -> rivals in [6, 9]: 0 -> 6, 0.5 -> 7.5, 1/3 -> 7, 0.9 -> 8.7
+    const c = ctx([0, 0.5, 1 / 3, 0.9]);
+    startCompetition(s, c, 'h1');
+    const out = { score: 0, rivals: [] as number[] };
+    const r = finishCompetition(s, c, 'h1', 6, out);
+    expect(out.score).toBe(7.5);
+    expect(out.rivals.map((v) => Math.round(v * 10) / 10)).toEqual([6, 7.5, 7, 8.7]);
+    expect(r).toEqual({ ok: true, n: 1 + out.rivals.filter((v) => v > out.score).length });
+    expect(r).toEqual({ ok: true, n: 2 });
+  });
   it('is deterministic for a given rng sequence', () => {
     const run = () => {
       const s = farm();

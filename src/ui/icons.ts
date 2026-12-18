@@ -2,7 +2,8 @@
 import { drawSpriteToCanvas } from '../art/pixelmap';
 import { SPRITES } from '../art/registry';
 import { BUILDINGS, CROPS, PROCESSORS, PRODUCTS, SPECIES } from '../core/config';
-import type { CropId, ItemId, ProcessorKind, ProductId, SpeciesId } from '../core/types';
+import { animalTexture, gearLayers } from '../game/render/animalArt';
+import type { Animal, CropId, ItemId, ProcessorKind, ProductId, SpeciesId } from '../core/types';
 
 const cache = new Map<string, string>();
 
@@ -63,7 +64,7 @@ function productLevel(p: ProductId): number {
   return proc ? BUILDINGS[proc].level : Infinity;
 }
 
-export { animalTexture as animalIcon } from '../game/render/animalArt';
+export { animalTexture as animalIcon };
 
 /** Icon for an unlocksAt() key such as 'crop:carrot', 'building:coop', 'parcels'. */
 export function unlockIcon(key: string): string {
@@ -80,4 +81,50 @@ export function unlockIcon(key: string): string {
     case 'orders': return 'icon-orders';
     default: return 'icon-star';
   }
+}
+
+/**
+ * A horse with its worn gear (the map overlays, tinted like Phaser's multiply tint, bottom-centre aligned),
+ * as a data URL scaled by `scale`; cached per look. Foals and untinted horses are just their sprite.
+ */
+export function horsePortraitUrl(a: Animal, scale = 6): string {
+  const base = animalTexture(a);
+  const layers = gearLayers(a).filter((l) => l !== null);
+  if (layers.length === 0) return iconUrl(base, scale);
+  const id = `portrait:${base}:${layers.map((l) => `${l.key}#${l.tint}`).join(',')}@${scale}`;
+  const hit = cache.get(id);
+  if (hit !== undefined) return hit;
+  const sprites = [{ sp: SPRITES[base], tint: 0xffffff }, ...layers.map((l) => ({ sp: SPRITES[l.key], tint: l.tint }))]
+    .filter((x) => x.sp);
+  const w = Math.max(...sprites.map((x) => x.sp.rows[0]?.length ?? 0));
+  const h = Math.max(...sprites.map((x) => x.sp.rows.length));
+  const out = document.createElement('canvas');
+  out.width = w * scale;
+  out.height = h * scale;
+  const g = out.getContext('2d');
+  let url = '';
+  if (g) {
+    for (const { sp, tint } of sprites) {
+      const ox = Math.floor((w - (sp.rows[0]?.length ?? 0)) / 2);
+      const oy = h - sp.rows.length;
+      sp.rows.forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) {
+          const ch = row[x];
+          if (ch === '.') continue;
+          g.fillStyle = multiply(sp.palette[ch], tint);
+          g.fillRect((ox + x) * scale, (oy + y) * scale, scale, scale);
+        }
+      });
+    }
+    url = out.toDataURL();
+  }
+  cache.set(id, url);
+  return url;
+}
+
+function multiply(hex: string, tint: number): string {
+  if (tint === 0xffffff || !/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+  const c = parseInt(hex.slice(1), 16);
+  const ch = (shift: number) => Math.round((((c >> shift) & 255) * ((tint >> shift) & 255)) / 255);
+  return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
 }

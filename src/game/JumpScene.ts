@@ -3,7 +3,7 @@
  *
  * The farm scene sleeps and `controller.paused` is set while this scene is open, so farm time stands
  * still. Tap anywhere (or Space / ↑) = jump; „Wyjdź” = onCancel (nothing consumed); at the end a result
- * card „Czyste skoki: N/M” with „Dalej” = onFinish(clean). Physics lives in ./jump/physics (pure).
+ * card „Czyste skoki: N/M” with „Dalej” = onFinish(clean) („Wyjdź” is hidden then, so the result is not lost). Physics lives in ./jump/physics (pure).
  *
  * Exit contract (./jump/session): close() only records the outcome and stops the scene; on SHUTDOWN the
  * farm is restored first and then exactly one callback runs (an external stop or an error = onCancel),
@@ -368,6 +368,9 @@ export class JumpScene extends Phaser.Scene {
     this.resultText.setText(T.jump.result(run.clean, run.fences.length));
     this.result.setVisible(true);
     this.hintText.setVisible(false);
+    // the run is over: only „Dalej” leaves now, so the result (and its reward) cannot be thrown away by „Wyjdź”
+    this.exitBtn.setVisible(false).disableInteractive();
+    this.exitArm.disarm();
     // dimmed and deaf for a moment, so a tap meant as a jump cannot dismiss the card unseen
     this.nextArm.lockFor(this.time.now, RESULT_LOCK_MS);
     this.nextLit = false;

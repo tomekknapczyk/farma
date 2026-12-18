@@ -1,23 +1,33 @@
-/** Shop modal (Kup / Sprzedaj) and placement mode for fields, buildings and parcels. */
+/** Shop modal (Kup / Sprzedaj / Targ / Stroje) and placement mode for fields, buildings and parcels. */
 import { buildBuilding, buyAnimal, capacity, upgradeBuilding } from '../core/animals';
+import { hasArena } from '../core/arena';
 import {
-  BREEDS, BUILDINGS, CROPS, FIELD_COST, HARVESTER, MAP_SIZE, PARCEL_LEVEL, PARCEL_SIZE, PRODUCTS, SPECIES, TRACTOR, UPGRADE,
+  BREEDS, BUILDINGS, CROPS, FIELD_COST, GEAR, GEAR_SLOTS, HARVESTER, MAP_SIZE, MARKET, PARCEL_LEVEL, PARCEL_SIZE, PRODUCTS,
+  SPECIES, TRACTOR, UPGRADE,
 } from '../core/config';
 import { buildField } from '../core/crops';
-import { sell } from '../core/economy';
+import { isUnlocked, sell } from '../core/economy';
+import { buyGear, GEAR_LEVEL, gearForSlot } from '../core/gear';
 import { buyHarvester } from '../core/harvester';
 import { buyHorse } from '../core/horses';
 import { buyParcel, canPlace, nextParcelCost, parcelOf } from '../core/map';
+import { buyCrop, marketPrice } from '../core/market';
+import { getSeasonInfo } from '../core/seasons';
 import { buyTractor } from '../core/tractor';
-import type { ActionResult, BreedId, Building, BuildingKind, GameState, ItemId } from '../core/types';
+import type { ActionResult, BreedId, Building, BuildingKind, CropId, GameState, ItemId, RosetteColor } from '../core/types';
 import type { GameController } from '../game/controller';
 import type { FarmScene, Placement, PlacementZone } from '../game/FarmScene';
 import { T } from './copy';
 import { btn, closeModal, el, getUiRoot, live, openModal, price } from './dom';
+import { gearSwatch } from './horse';
 import { icon, itemIcon, visibleItems } from './icons';
+import { askName } from './namePrompt';
 import { report, showToast } from './toast';
 
-export type ShopTab = 'buy' | 'sell';
+export type ShopTab = 'buy' | 'sell' | 'market' | 'gear';
+/** Most crops one market purchase can be (the field takes 3 digits). */
+export const MARKET_MAX = 999;
+const TAB_LEVEL: Record<ShopTab, number> = { buy: 1, sell: 1, market: MARKET.level, gear: GEAR_LEVEL };
 /** A purchase that needs a building chosen first (animals, horses, upgrades). */
 type Choice =
   | { kind: 'animal'; species: 'chicken' | 'cow' | 'sheep' }
@@ -44,10 +54,16 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
   };
 
   const renderTabs = (into: HTMLElement) => {
-    into.append(el('div', 'tabs',
-      btn({ label: T.buy, cls: 'tab', active: tab === 'buy', onTap: () => { tab = lastTab = 'buy'; view.refresh(); } }),
-      btn({ label: T.sell, cls: 'tab', active: tab === 'sell', onTap: () => { tab = lastTab = 'sell'; choice = null; view.refresh(); } }),
-    ));
+    const lvl = controller.state.level;
+    into.append(el('div', 'tabs', ...(['buy', 'sell', 'market', 'gear'] as ShopTab[]).map((t) => btn({
+      label: T.tab[t], cls: `tab tab-${t}`, active: tab === t, lockedAt: lvl < TAB_LEVEL[t] ? TAB_LEVEL[t] : undefined,
+      onTap: () => {
+        if (lvl < TAB_LEVEL[t]) { showToast(T.locked(TAB_LEVEL[t]), 'error'); return; }
+        tab = lastTab = t;
+        if (t !== 'buy') choice = null;
+        view.refresh();
+      },
+    }))));
   };
 
   const buyGrid = (into: HTMLElement) => {
@@ -73,10 +89,11 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
       onTap: () => openParcelPlacement(controller, scene),
     }));
     for (const k of Object.keys(BUILDINGS) as BuildingKind[]) {
-      if (k === 'arena') continue; // v3a: Task 8 (no arena panel yet; bld-arena art is in round 4)
       const d = BUILDINGS[k];
+      const one = k === 'arena' && hasArena(s); // one arena per farm (core rejects a second)
       grid.append(card({
-        icon: `bld-${k}`, label: T.building[k], sub: cost(d.cost), lockedAt: lockAt(d.level), cls: 'wide-icon',
+        icon: `bld-${k}`, label: T.building[k], sub: one ? T.owned : cost(d.cost), lockedAt: one ? undefined : lockAt(d.level),
+        cls: 'wide-icon', disabled: one,
         onTap: locked(d.level, () => placeBuilding(controller, scene, k)),
       }));
     }
@@ -132,7 +149,13 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
 
   const buyIn = (c: Choice, b: Building) => {
     if (c.kind === 'animal') done(controller.act(buyAnimal, c.species, b.id), SPECIES[c.species].level);
-    else if (c.kind === 'horse') done(controller.act(buyHorse, c.breed, b.id), BREEDS[c.breed].level);
+    else if (c.kind === 'horse') {
+      if (done(controller.act(buyHorse, c.breed, b.id), BREEDS[c.breed].level)) {
+        const horses = controller.state.animals.filter((a) => a.species === 'horse');
+        const bought = horses[horses.length - 1]; // buyHorse appends
+        if (bought) askName(controller, bought.id);
+      }
+    }
     else if (done(controller.act(upgradeBuilding, b.id), UPGRADE.level)) choice = null;
     view.refresh();
   };
@@ -152,6 +175,34 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
     return row;
   };
 
+  // chosen amounts outlive re-renders of the list (sell: per item; market: per crop)
+  const qty: Partial<Record<ItemId, number>> = {};
+  const buyQty: Partial<Record<CropId, number>> = {};
+  // each row follows the stock / coins itself (live() holds back re-renders while the field is focused)
+  let rowSubs: (() => void)[] = [];
+  const dropRows = () => { for (const u of rowSubs) u(); rowSubs = []; };
+
+  const sellRow = (item: ItemId): HTMLElement => {
+    const unit = item in CROPS ? CROPS[item as keyof typeof CROPS].price : PRODUCTS[item as keyof typeof PRODUCTS].price;
+    const stock = () => controller.state.storage[item];
+    const count = el('span', 'row-count');
+    const p = qtyPicker({
+      get: () => qty[item] ?? 0, set: (n) => { qty[item] = n; }, max: stock,
+      quick: { label: T.all, cls: 'q-all', value: stock },
+      goCls: 'sell-go', label: (n) => T.sellFor(n, n * unit),
+      go: (n) => {
+        const r = controller.act(sell, item, n);
+        if (report(r) && r.ok) showToast(T.plus(r.n ?? 0), 'good');
+      },
+      onUpdate: () => { count.textContent = T.times(stock()); },
+    });
+    rowSubs.push(controller.subscribe(() => p.update(true)));
+    return el('div', 'sell-row',
+      el('div', 'row', icon(itemIcon(item), 'row-icon'), count, price(unit), el('span', 'spacer'), p.go),
+      p.row,
+    );
+  };
+
   const sellList = (into: HTMLElement) => {
     const s = controller.state;
     const have = visibleItems(s.level).filter((i) => s.storage[i] > 0);
@@ -159,72 +210,80 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
     for (const item of have) into.append(sellRow(item));
   };
 
-  // chosen amounts outlive re-renders of the list
-  const qty: Partial<Record<ItemId, number>> = {};
-  // each sell row follows the stock itself (live() holds back re-renders while the field is focused)
-  let rowSubs: (() => void)[] = [];
-  const dropRows = () => { for (const u of rowSubs) u(); rowSubs = []; };
-  const sellRow = (item: ItemId): HTMLElement => {
-    const unit = item in CROPS ? CROPS[item as keyof typeof CROPS].price : PRODUCTS[item as keyof typeof PRODUCTS].price;
-    const stock = () => controller.state.storage[item];
+  /** Market (spec 3): unlocked crops at marketPrice; off season a season icon and a short note. */
+  const marketList = (into: HTMLElement) => {
+    const s = controller.state;
+    const crops = (Object.keys(CROPS) as CropId[]).filter((c) => isUnlocked(s, { crop: c }));
+    if (crops.length === 0) { into.append(el('div', 'empty', T.market.empty)); return; }
+    for (const c of crops) into.append(marketRow(c));
+  };
+
+  const marketRow = (crop: CropId): HTMLElement => {
+    const unit = () => marketPrice(controller.state, crop);
+    const afford = () => Math.min(MARKET_MAX, Math.floor(controller.state.coins / unit()));
+    const unitTag = el('span', 'market-price');
     const count = el('span', 'row-count');
-    const input = el('input', 'qty');
-    input.type = 'text';
-    input.inputMode = 'numeric';
-    input.pattern = '[0-9]*';
-    input.autocomplete = 'off';
-    input.setAttribute('aria-label', T.qty);
-    const set = (n: number) => { qty[item] = clampQty(n, stock()); update(); };
-    const step = (label: string, cls: string, d: () => number) => btn({ label, cls: `small ${cls}`, onTap: () => set(d()) });
-    const minus = step(T.minus1, 'q-minus', () => (qty[item] ?? 0) - 1);
-    const plus1 = step(T.plus1, 'q-plus1', () => (qty[item] ?? 0) + 1);
-    const plus10 = step(T.plus10, 'q-plus10', () => (qty[item] ?? 0) + 10);
-    const all = step(T.all, 'q-all', stock);
-    const go = btn({
-      cls: 'sell-go',
-      onTap: () => {
-        const n = clampQty(qty[item] ?? 0, stock());
-        if (n === 0) return;
-        input.blur(); // let the list re-render after the sale
-        qty[item] = 0;
-        const r = controller.act(sell, item, n);
-        if (report(r) && r.ok) showToast(T.plus(r.n ?? 0), 'good');
-        update();
+    const p = qtyPicker({
+      get: () => buyQty[crop] ?? 0, set: (n) => { buyQty[crop] = n; }, max: () => MARKET_MAX,
+      quick: { label: T.market.afford, cls: 'q-afford', value: afford },
+      goCls: 'buy-go', label: (n) => T.market.buyFor(n, n * unit()),
+      short: (n) => n * unit() > controller.state.coins,
+      go: (n) => {
+        const r = controller.act(buyCrop, crop, n);
+        if (report(r, MARKET.level)) showToast(T.bought, 'good');
+      },
+      onUpdate: () => {
+        unitTag.replaceChildren(price(unit()));
+        count.textContent = T.times(controller.state.storage[crop]);
       },
     });
-    const goLabel = el('span', 'btn-label');
-    go.append(goLabel, icon('icon-coin', 'coin-sm'));
-    const update = (keepTyped = false) => {
-      const max = stock();
-      const n = clampQty(qty[item] ?? 0, max);
-      qty[item] = n;
-      count.textContent = T.times(max);
-      // keepTyped: leave the field (and caret) alone unless its number is above the new limit
-      if (!keepTyped || (input.value !== '' && Number(input.value) !== n)) input.value = String(n);
-      minus.classList.toggle('disabled', n <= 0);
-      plus1.classList.toggle('disabled', n >= max);
-      plus10.classList.toggle('disabled', n >= max);
-      go.classList.toggle('disabled', n === 0);
-      goLabel.textContent = T.sellFor(n, n * unit);
-    };
-    input.addEventListener('input', () => {
-      qty[item] = clampQty(input.value, stock());
-      update(true); // an emptied field stays empty while typing; a too-big or non-digit value is corrected
-    });
-    input.addEventListener('blur', () => update());
-    input.addEventListener('focus', () => input.select());
-    update();
-    rowSubs.push(controller.subscribe(() => update(true)));
-    return el('div', 'sell-row',
-      el('div', 'row', icon(itemIcon(item), 'row-icon'), count, price(unit), el('span', 'spacer'), go),
-      el('div', 'qty-row', minus, input, plus1, plus10, all),
+    rowSubs.push(controller.subscribe(() => p.update(true)));
+    const season = getSeasonInfo(controller.state.timeMs).season;
+    const off = !CROPS[crop].seasons.includes(season);
+    const badge = off
+      ? el('span', `season-badge ${season}`, icon(season === 'winter' ? 'icon-snow' : 'icon-sun', 'coin-sm'),
+        season === 'winter' ? T.market.winter : T.market.offSeason)
+      : null;
+    const box = el('div', 'sell-row buy-row',
+      el('div', 'row', icon(itemIcon(crop), 'row-icon'), count, unitTag, badge, el('span', 'spacer'), p.go),
+      p.row,
     );
+    box.dataset.crop = crop;
+    return box;
+  };
+
+  /** Gear (spec 4.5): one section per slot, colour swatches, price in coins or rosettes, „Kupione” when owned. */
+  const gearGrid = (into: HTMLElement) => {
+    const s = controller.state;
+    for (const slot of GEAR_SLOTS) {
+      into.append(el('div', 'section-head', T.gear.slot[slot]));
+      const grid = el('div', 'grid gear-grid');
+      for (const id of gearForSlot(slot)) {
+        const d = GEAR[id];
+        const owned = s.ownedGear.includes(id);
+        const rosettes = Object.entries(d.rosettes ?? {}) as [RosetteColor, number][];
+        const short = (d.coins ?? 0) > s.coins || rosettes.some(([c, n]) => s.rosettes[c] < n);
+        const tag = owned ? T.gear.owned
+          : d.coins !== undefined ? price(d.coins, short ? 'short' : '')
+            : el('span', `price rosette-price${short ? ' short' : ''}`, ...rosettes.flatMap(([c, n]) => [String(n), icon(`icon-rosette-${c}`, 'coin-sm')]));
+        const b = btn({
+          cls: `card gear-card gear-${id}${owned ? ' owned' : ''}`, sub: tag,
+          onTap: () => { if (!owned) done(controller.act(buyGear, id), GEAR_LEVEL); },
+        });
+        b.prepend(gearSwatch(id));
+        grid.append(b);
+      }
+      into.append(grid);
+    }
   };
 
   const key = () => {
     const s = controller.state;
-    return JSON.stringify([tab, choice, s.coins, s.level, s.storage, s.hasTractor, s.hasHarvester, s.parcels,
-      s.buildings.map((b) => [b.id, b.upgraded]), s.animals.length]);
+    // the market rows follow coins and stock themselves; the list only changes with level and season
+    const market = tab === 'market' ? [] : [s.coins, s.storage];
+    return JSON.stringify([tab, choice, s.level, ...market, s.hasTractor, s.hasHarvester, s.parcels,
+      s.buildings.map((b) => [b.id, b.upgraded]), s.animals.length, getSeasonInfo(s.timeMs).season, s.ownedGear,
+      tab === 'gear' ? [s.coins, s.rosettes] : []]);
   };
   // tabs live inside the re-rendered target so the press guard covers them too
   const view = live((fn) => controller.subscribe(fn), key, m.body, (into) => {
@@ -232,9 +291,81 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
     renderTabs(into);
     const content = el('div', 'shop-content');
     into.append(content);
-    if (tab === 'buy') buyGrid(content); else sellList(content);
+    if (controller.state.level < TAB_LEVEL[tab]) tab = 'buy'; // e.g. a lower-level save was loaded
+    if (tab === 'buy') buyGrid(content);
+    else if (tab === 'sell') sellList(content);
+    else if (tab === 'market') marketList(content);
+    else gearGrid(content);
   });
   m.onClose(() => { view.stop(); dropRows(); });
+}
+
+interface QtyOpts {
+  get(): number;
+  set(n: number): void;
+  max(): number;
+  /** the extra step after +10 (sell: all of it; market: as many as the coins buy) */
+  quick: { label: string; cls: string; value(): number };
+  goCls: string;
+  label(n: number): string;
+  /** red price on the go button (not enough coins); it stays tappable so the core explains why */
+  short?(n: number): boolean;
+  go(n: number): void;
+  onUpdate?(): void;
+}
+
+/**
+ * Quantity picker shared by the sell and market rows: field, −1 / +1 / +10 / quick, and the go button.
+ * `update(true)` (on notify) leaves a field being typed in alone unless its number is above the new limit.
+ */
+function qtyPicker(o: QtyOpts): { row: HTMLElement; go: HTMLButtonElement; update(keepTyped?: boolean): void } {
+  const input = el('input', 'qty');
+  input.type = 'text';
+  input.inputMode = 'numeric';
+  input.pattern = '[0-9]*';
+  input.autocomplete = 'off';
+  input.setAttribute('aria-label', T.qty);
+  const set = (n: number) => { o.set(clampQty(n, o.max())); update(); };
+  const step = (label: string, cls: string, d: () => number) => btn({ label, cls: `small ${cls}`, onTap: () => set(d()) });
+  const minus = step(T.minus1, 'q-minus', () => o.get() - 1);
+  const plus1 = step(T.plus1, 'q-plus1', () => o.get() + 1);
+  const plus10 = step(T.plus10, 'q-plus10', () => o.get() + 10);
+  const quick = step(o.quick.label, o.quick.cls, o.quick.value);
+  const go = btn({
+    cls: o.goCls,
+    onTap: () => {
+      const n = clampQty(o.get(), o.max());
+      if (n === 0) return;
+      input.blur(); // let the list re-render after the deal
+      o.set(0);
+      o.go(n);
+      update();
+    },
+  });
+  const goLabel = el('span', 'btn-label');
+  go.append(goLabel, icon('icon-coin', 'coin-sm'));
+  const update = (keepTyped = false) => {
+    const max = o.max();
+    const n = clampQty(o.get(), max);
+    o.set(n);
+    // keepTyped: leave the field (and caret) alone unless its number is above the new limit
+    if (!keepTyped || (input.value !== '' && Number(input.value) !== n)) input.value = String(n);
+    minus.classList.toggle('disabled', n <= 0);
+    plus1.classList.toggle('disabled', n >= max);
+    plus10.classList.toggle('disabled', n >= max);
+    go.classList.toggle('disabled', n === 0);
+    go.classList.toggle('short', !!o.short?.(n));
+    goLabel.textContent = o.label(n);
+    o.onUpdate?.();
+  };
+  input.addEventListener('input', () => {
+    o.set(clampQty(input.value, o.max()));
+    update(true); // an emptied field stays empty while typing; a too-big or non-digit value is corrected
+  });
+  input.addEventListener('blur', () => update());
+  input.addEventListener('focus', () => input.select());
+  update();
+  return { row: el('div', 'qty-row', minus, input, plus1, plus10, quick), go, update };
 }
 
 function candidates(s: GameState, c: Choice): Building[] {
