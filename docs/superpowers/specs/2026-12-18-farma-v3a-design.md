@@ -97,7 +97,7 @@ Ujeżdżalnia (+`@winter`), mini-gra: tło łąki i trybun w 4 porach roku, koni
 ## 7. Tempo
 Zajęcia z końmi dają XP, więc symulacja (bot 40 akcji/min) z **pełną stajnią (3 konie, po rozbudowie 6)**: pielęgnacja każdego konia i trening każdego co przerwę, zawody raz na porę roku. Czasy lvl 2/3/6 nie mogą spaść o więcej niż **10%** względem v2; **złagodzone przez prowadzącego:** lvl 10 i lvl 15 nie krócej niż **80%** v2 (≥ 445 / ≥ 870 min). Powód: kupowanie paszy na targu (dodane na prośbę) samo skraca czas o ok. 10%, a krótka przerwa treningu (15 min) wybrana dla córki, bo trening to jej główne zajęcie. Jeśli spadają — zmniejszyć XP za konie (nie progi).
 
-**Wynik strojenia (dostrojone symulacją 2026-12-18, seedy 1–3, 20 h, przerwa treningu 15 min):** lvl 2/3/6/10/15 = 6 / 15 / ~98–99 / 452–478 / 889–920 min (v2: 6 / 15 / ~98 / ~556 / ~1080). Sam targ z paszą (bez koni) daje ok. 521 / 974 min. XP: szczotka 1, kopyta 1, trening = czyste skoki, nagrody XP 10/6/3, reszta 2.
+**Wynik strojenia (dostrojone symulacją 2026-12-18, seedy 1–3, 20 h, przerwa treningu 15 min):** lvl 2/3/6/10/15 = 6 / 15 / ~102–103 / 567–570 / 1112–1120 min (bot nie zbiera akcji podczas mini-gry) (v2: 6 / 15 / ~98 / ~556 / ~1080). Sam targ z paszą (bez koni) daje ok. 521 / 974 min. XP: szczotka 1, kopyta 1, trening = czyste skoki, nagrody XP 10/6/3, reszta 2.
 
 ## 8. Wdrożenie
 Gałąź `feat/farma-v3a`; strojenie w osobnej kopii; na `main` dopiero po recenzji całości, teście migracji i po „Zapisz kopię” na iPadzie.

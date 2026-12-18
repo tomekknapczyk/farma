@@ -248,7 +248,7 @@ function main(): void {
   const reached: number[] = [0];
   const steps = Math.round(hours * 3600);
   for (let i = 0; i < steps; i++) {
-    bud.taps = Math.min(taps, bud.taps + taps / 60);
+    if (!busy) bud.taps = Math.min(taps, bud.taps + taps / 60); // no tap accrual during a mini-game run
     if (HORSES) horseStep(s, ctx, bud);
     if (!busy) cheapScan(s, ctx, bud);
     if (i % 10 === 0) buyStep(s, ctx);

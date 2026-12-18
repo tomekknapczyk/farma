@@ -116,7 +116,7 @@ describe('care', () => {
     expect(a.happiness).toBe(3);
     expect(s.xp).toBe(XP.brush);
   });
-  it('hooves: +0.5, +XP.brush, 15 min cooldown, independent of brush', () => {
+  it('hooves: +0.5, +XP.hooves, 15 min cooldown, independent of brush', () => {
     const s = farm();
     const a = addHorse(s, 'h1');
     expect(cleanHooves(s, ctx(), 'h1')).toEqual({ ok: true });
