@@ -46,14 +46,14 @@ function arg(name: string, def: number): number {
 const FEED_STOCK = 10;
 // buyfeed 1 = only when the crop cannot be planted now (the winter emergency), 2 = whenever a trough is empty (ablation)
 const BUY_FEED = arg('buyfeed', 1), BUY_FEED_ON = BUY_FEED >= 1, HORSES = arg('horses', 1) === 1; // ablation switches
-const TRAIN_CLEAN = 6, COMPETE_CLEAN = 10, RUN_MS = 30000;
+const TRAIN_CLEAN = 6, TRAIN_MAX = 8, COMPETE_CLEAN = 10, RUN_MS = 30000; // v3c: Task 6 picks a training kind (score ~75% of max)
 let feedSpent = 0, feedBought = 0, trainings = 0, competitions = 0;
 let busy: { until: number; kind: 'train' | 'compete'; horseId: string; clean: number } | null = null;
 
 function horseStep(s: GameState, ctx: Ctx, bud: { taps: number }): void {
   if (busy) {
     if (s.timeMs < busy.until) return;
-    if (busy.kind === 'train') { if (finishTraining(s, ctx, busy.horseId, busy.clean).ok) trainings++; }
+    if (busy.kind === 'train') { if (finishTraining(s, ctx, busy.horseId, busy.clean, TRAIN_MAX).ok) trainings++; }
     else if (finishCompetition(s, ctx, busy.horseId, busy.clean).ok) competitions++;
     busy = null;
   }

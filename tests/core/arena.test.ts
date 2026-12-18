@@ -53,35 +53,46 @@ describe('training', () => {
     expect(canTrain(s3, 'h1')).toEqual({ ok: false, reason: 'sick' });
     expect(canTrain(s3, 'nope')).toEqual({ ok: false, reason: 'invalid' });
   });
-  it('finishTraining adds skill, xp, costs half a heart and starts a rest', () => {
+  it('finishTraining adds points as skill and xp, costs half a heart and starts a 15 min rest', () => {
     const s = farm();
     s.timeMs = 1000;
     const a = addHorse(s);
     const xp = s.xp;
     expect(canTrain(s, 'h1')).toEqual({ ok: true });
-    expect(finishTraining(s, ctx(), 'h1', 8)).toEqual({ ok: true });
+    expect(finishTraining(s, ctx(), 'h1', 8, 8)).toEqual({ ok: true });
     expect(a.skill).toBe(8);
     expect(s.xp - xp).toBe(TRAINING.xpBase + 8);
     expect(heartsOf(a)).toBe(0.5);
+    expect(TRAINING.restMs).toBe(15 * 60_000);
     expect(a.trainAtMs).toBe(1000 + TRAINING.restMs);
     expect(canTrain(s, 'h1')).toEqual({ ok: false, reason: 'not-ready' });
     s.timeMs = 1000 + TRAINING.restMs;
     expect(canTrain(s, 'h1')).toEqual({ ok: true });
   });
-  it('clamps clean jumps to 0..fences and happiness to 0', () => {
+  it('points = round(8 x score / max), score clamped to 0..max; max <= 0 gives 0', () => {
+    const cases: [number, number, number][] = [
+      [8, 8, 8], [5, 10, 4], [13, 13, 8], [99, 8, 8], [3, 0, 0], [3, -2, 0], [-3, 8, 0], [7, 13, 4], [NaN, 8, 0], [1, 16, 1],
+    ];
+    for (const [score, max, points] of cases) {
+      const s = farm();
+      const a = addHorse(s);
+      const xp = s.xp;
+      expect(finishTraining(s, ctx(), 'h1', score, max)).toEqual({ ok: true });
+      expect(a.skill).toBe(points);
+      expect(s.xp - xp).toBe(TRAINING.xpBase + points);
+    }
+  });
+  it('clamps happiness to 0', () => {
     const s = farm();
     const a = addHorse(s, { happiness: 0.25 });
-    finishTraining(s, ctx(), 'h1', 99);
+    finishTraining(s, ctx(), 'h1', 99, 8);
     expect(a.skill).toBe(8);
     expect(a.happiness).toBe(0);
-    a.trainAtMs = 0;
-    finishTraining(s, ctx(), 'h1', -3);
-    expect(a.skill).toBe(8);
   });
   it('rejects finishTraining when not allowed, state unchanged', () => {
     const s = farm();
     addHorse(s, { sick: true });
-    expectUnchanged(s, () => finishTraining(s, ctx(), 'h1', 5), 'sick');
+    expectUnchanged(s, () => finishTraining(s, ctx(), 'h1', 5, 8), 'sick');
   });
   it('starsOf follows SKILL_STARS', () => {
     const at = (skill: number) => starsOf({ skill } as Animal);

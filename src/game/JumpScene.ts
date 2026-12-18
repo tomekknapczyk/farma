@@ -16,12 +16,13 @@
 import Phaser from 'phaser';
 import { SIDE_VIEW, type SideBreed, type SideFrame } from '../art/sideView';
 import { starsOf } from '../core/arena';
-import { COMPETITION, GEAR_SLOTS, TRAINING } from '../core/config';
+import { COMPETITION, GEAR_SLOTS } from '../core/config';
 import { getSeasonInfo } from '../core/seasons';
 import type { Animal } from '../core/types';
 import { T } from '../ui/copy';
 import type { GameController } from './controller';
 import { createRun, idealTakeoffX, JUMP, stepRun, type Run } from './jump/physics';
+import { trainingParams } from './train/progress';
 import { JumpSession, TapArm, type JumpOutcome } from './jump/session';
 import { gearLayers } from './render/animalArt';
 
@@ -158,9 +159,13 @@ export class JumpScene extends Phaser.Scene {
     const horse = this.horse;
     if (!horse) { this.close('cancel'); return; }
     const mode = this.data_.mode;
-    const fences = mode === 'competition' ? COMPETITION.fences : TRAINING.fences;
+    const stars = starsOf(horse);
+    // training: more fences and a faster run with the stars (v3c spec 4.2); the competition is unchanged
+    const tp = trainingParams('jumps', stars);
+    const fences = mode === 'competition' ? COMPETITION.fences : tp.count;
+    const speed = mode === 'competition' ? JUMP.speed.competition : JUMP.speed.training * tp.speedMul;
     const seed = this.data_.seed ?? (Math.random() * 2 ** 32) | 0;
-    this.run = createRun({ fences, speed: JUMP.speed[mode], stars: starsOf(horse), seed, oxerChance: JUMP.oxerChance[mode] });
+    this.run = createRun({ fences, speed, stars, seed, oxerChance: JUMP.oxerChance[mode] });
 
     this.createWorld(horse, this.run);
     this.createUi(horse);

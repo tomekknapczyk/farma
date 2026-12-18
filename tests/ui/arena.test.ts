@@ -74,6 +74,22 @@ describe('arena panel', () => {
     c.dispose();
   });
 
+  it('Trening at 5 stars has 13 fences: the clean jumps are booked as points out of 13', () => {
+    const { c, horse, q } = setup();
+    const a = horse('h1', 'Iskra', { skill: 100 });
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    q('.btn.arena-train').click();
+    launches[0].data.onFinish(13);
+    expect(a.skill).toBe(108);
+    a.trainAtMs = 0;
+    closeModal();
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    q('.btn.arena-train').click();
+    launches[1].data.onFinish(6); // round(8 * 6 / 13) = 4
+    expect(a.skill).toBe(112);
+    c.dispose();
+  });
+
   it('competition: start -> run -> result screen with the place, prize and five scores', () => {
     const { c, horse, q } = setup();
     horse('h1', 'Iskra', { skill: 100 });

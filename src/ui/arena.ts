@@ -5,12 +5,13 @@
  * season with „Dokończ zawody”, after that it shows as missed) and the last result. Also the trophy cabinet shown
  * in the stable panel.
  */
-import { canTrain, currentCompetition, finishCompetition, finishTraining, startCompetition, type CompetitionScores } from '../core/arena';
+import { canTrain, currentCompetition, finishCompetition, finishTraining, startCompetition, starsOf, type CompetitionScores } from '../core/arena';
 import { COMPETITION } from '../core/config';
 import type { Animal, GameState, RosetteColor } from '../core/types';
 import type { GameController } from '../game/controller';
 import type { FarmScene } from '../game/FarmScene';
 import { launchJump, type JumpData } from '../game/JumpScene';
+import { trainingParams } from '../game/train/progress';
 import { T } from './copy';
 import { btn, closeModal, el, live, openModal, price } from './dom';
 import { animalIcon, icon } from './icons';
@@ -53,14 +54,19 @@ export function openArenaPanel(controller: GameController, scene: FarmScene, bui
     return first;
   };
 
-  const train = (id: string) => run(scene, {
-    horseId: id, mode: 'training',
-    onFinish: (clean) => {
-      if (report(controller.act(finishTraining, id, clean))) showToast(T.arena.trained(clean), 'good');
-      reopen();
-    },
-    onCancel: reopen,
-  });
+  const train = (id: string) => {
+    const horse = controller.state.animals.find((a) => a.id === id);
+    // the jump scene builds the same number of fences from the same stars (spec 4.2)
+    const fences = trainingParams('jumps', horse ? starsOf(horse) : 0).count;
+    run(scene, {
+      horseId: id, mode: 'training',
+      onFinish: (clean) => {
+        if (report(controller.act(finishTraining, id, clean, fences))) showToast(T.arena.trained(clean), 'good');
+        reopen();
+      },
+      onCancel: reopen,
+    });
+  };
 
   const compete = (id: string) => run(scene, {
     horseId: id, mode: 'competition',

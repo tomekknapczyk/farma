@@ -148,8 +148,20 @@ export const HORSE_CARE = {
 export const MAX_HEARTS = 3;
 export const HORSE_NAME_MAX = 12;
 
-/** Jumping training at the arena (spec 4.3): skill += clean jumps, xp = xpBase + clean jumps. */
-export const TRAINING = { fences: 8, restMs: 900_000, happinessCost: 0.5, xpBase: 0 };
+/**
+ * Training at the arena (v3c spec 4.1): any training's result becomes `points` 0..8 = round(8 x score / max);
+ * skill += points, xp = xpBase + points. One rest (15 min) and one heart cost for every kind.
+ */
+export const TRAINING = { points: 8, restMs: 900_000, happinessCost: 0.5, xpBase: 0 };
+/**
+ * Training progression with the horse's stars (v3c spec 4.2): speed x (1 + speedPerStar x stars),
+ * obstacles/flags/treats = base[kind] + stars. Treats: a round lasts treatsMs; its count = good items.
+ */
+export const TRAIN = {
+  speedPerStar: 0.08,
+  base: { jumps: 8, slalom: 10, cross: 8, treats: 12 },
+  treatsMs: 30_000,
+} as const;
 /** Skill points needed for 0..5 stars. */
 export const SKILL_STARS = [0, 10, 25, 45, 70, 100];
 

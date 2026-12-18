@@ -38,17 +38,27 @@ export function canTrain(s: GameState, horseId: string): ActionResult {
   return { ok: true };
 }
 
-/** Call with the clean jumps of a finished training run. An abandoned run is simply never reported (nothing is consumed). */
-export function finishTraining(s: GameState, ctx: Ctx, horseId: string, clean: number): ActionResult {
+/**
+ * Call with the result of a finished training: `score` out of `max` (clean jumps, flags passed right, clean
+ * obstacles, treats). It becomes points = round(TRAINING.points x score / max), score clamped to 0..max, max <= 0 → 0.
+ * An abandoned run is simply never reported (nothing is consumed).
+ */
+export function finishTraining(s: GameState, ctx: Ctx, horseId: string, score: number, max: number): ActionResult {
   const r = canTrain(s, horseId);
   if (!r.ok) return r;
   const a = s.animals.find((v) => v.id === horseId) as Animal;
-  const n = clampClean(clean, TRAINING.fences);
+  const n = trainingPoints(score, max);
   a.skill = (a.skill ?? 0) + n;
   a.trainAtMs = s.timeMs + TRAINING.restMs;
   a.happiness = Math.max(0, (a.happiness ?? 0) - TRAINING.happinessCost);
   addXp(s, ctx, TRAINING.xpBase + n);
   return { ok: true };
+}
+
+/** 0..TRAINING.points for a training result (spec 4.1). */
+export function trainingPoints(score: number, max: number): number {
+  if (!(max > 0) || !Number.isFinite(max) || !Number.isFinite(score)) return 0;
+  return Math.round((TRAINING.points * Math.max(0, Math.min(max, score))) / max);
 }
 
 function clampClean(clean: number, max: number): number {
