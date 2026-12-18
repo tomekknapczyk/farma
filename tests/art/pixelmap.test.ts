@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { validateSprite, type PixelSprite } from '../../src/art/pixelmap';
 import { PLACEHOLDERS } from '../../src/art/sprites/placeholders';
-import { PLACEHOLDER_KEYS, ROUND4_KEYS, SPRITES, TEXTURE_KEYS, textureFor } from '../../src/art/registry';
+import { PLACEHOLDER_KEYS, ROUND4_KEYS, ROUND5_KEYS, SPRITES, TEXTURE_KEYS, textureFor } from '../../src/art/registry';
 import { PALETTE } from '../../src/art/palette';
 import { ROUND1 } from '../../src/art/sprites/round1';
 import { ROUND2 } from '../../src/art/sprites/round2';
 import { ROUND3 } from '../../src/art/sprites/round3';
 import { ROUND4 } from '../../src/art/sprites/round4';
+import { BUBBLES, ROUND5, WORKER_FRAMES, WORKER_LOOKS, WORKER_SIZE } from '../../src/art/sprites/round5';
+import { WORKER_LOOKS as CORE_LOOKS } from '../../src/core/config';
 import { SIDE_BREEDS, SIDE_VIEW } from '../../src/art/sideView';
 
 describe('validateSprite', () => {
@@ -28,7 +30,7 @@ describe('validateSprite', () => {
 
 describe('placeholders', () => {
   it('every v1-v2 key has a valid placeholder (v3a keys are drawn as real art directly)', () => {
-    expect(TEXTURE_KEYS).toEqual([...PLACEHOLDER_KEYS, ...ROUND4_KEYS]);
+    expect(TEXTURE_KEYS).toEqual([...PLACEHOLDER_KEYS, ...ROUND4_KEYS, ...ROUND5_KEYS]);
     for (const key of PLACEHOLDER_KEYS) {
       const sp = PLACEHOLDERS[key];
       expect(sp, key).toBeDefined();
@@ -83,10 +85,15 @@ const SIZE_OVERRIDES: [RegExp, [number, number]][] = [
   [/^fence-rail(-down)?$/, [16, 20]],
   [/^fence-oxer(-down)?$/, [24, 20]],
   [/^jump-bg-(spring|summer|autumn|winter)$/, [320, 120]],
+  // round 5 (v3b): no placeholders
+  [/^bld-barracks$/, [64, 48]],
+  [/^worker-(hat|scarf|cap|beret)-(idle|walk0|walk1|work)$/, [12, 20]],
+  [/^bubble-(feed|input|coins|sick|sleep|contract)$/, [12, 12]],
+  [/^(icon-(worker|job-animals|job-farmer|job-miller)|mark-farmer)$/, [12, 12]],
   [/^icon-(brush|hoof|heart-half|heart-empty|star-skill|star-skill-empty|rosette-(gold|silver|bronze)|trophy|market|gear|sad)$/, [12, 12]],
 ];
 
-describe.each([['round 1', ROUND1], ['round 2', ROUND2], ['round 3', ROUND3], ['round 4', ROUND4]] as const)('%s art', (_name, ART) => {
+describe.each([['round 1', ROUND1], ['round 2', ROUND2], ['round 3', ROUND3], ['round 4', ROUND4], ['round 5', ROUND5]] as const)('%s art', (_name, ART) => {
   const size = (sp: { rows: string[] }) => [sp.rows[0].length, sp.rows.length];
 
   it('every sprite is valid, overrides a known key and uses only palette colours', () => {
@@ -118,7 +125,7 @@ describe.each([['round 1', ROUND1], ['round 2', ROUND2], ['round 3', ROUND3], ['
   });
 
   it('is what the registry serves (unless a later round overrides it)', () => {
-    const rounds = [ROUND1, ROUND2, ROUND3, ROUND4];
+    const rounds = [ROUND1, ROUND2, ROUND3, ROUND4, ROUND5];
     const later = new Set(rounds.slice(rounds.indexOf(ART) + 1).flatMap((r) => r.map((sp) => sp.key)));
     for (const sp of ART) if (!later.has(sp.key)) expect(SPRITES[sp.key]).toBe(sp);
   });
@@ -224,5 +231,50 @@ describe('round 4 (v3a)', () => {
       const g = SIDE_VIEW.bg.groundY - 1;
       expect(rows[g][0] !== '.' && rows[g][SIDE_VIEW.bg.w - 1] !== '.').toBe(true);
     }
+  });
+});
+
+describe('round 5 (v3b)', () => {
+  const size = (sp: { rows: string[] }) => [sp.rows[0].length, sp.rows.length];
+
+  it('draws every v3b key, and only those', () => {
+    expect(ROUND5.map((sp) => sp.key.split('@')[0]).sort()).toEqual([...ROUND5_KEYS, 'bld-barracks'].sort());
+    for (const key of ROUND5_KEYS) expect(SPRITES[key], key).toBeDefined();
+  });
+
+  it('the barracks is a 64x48 building with a winter look of the same size', () => {
+    expect(size(SPRITES['bld-barracks'])).toEqual([64, 48]);
+    expect(size(SPRITES['bld-barracks@winter'])).toEqual([64, 48]);
+    expect(textureFor('bld-barracks', 'winter')).toBe('bld-barracks@winter');
+    expect(textureFor('bld-barracks', 'spring')).toBe('bld-barracks');
+    expect(SPRITES['bld-barracks@winter'].rows).not.toEqual(SPRITES['bld-barracks'].rows);
+  });
+
+  it('every worker look the core can hire has all four frames, same size, feet on the bottom', () => {
+    expect([...WORKER_LOOKS].sort()).toEqual([...CORE_LOOKS].sort());
+    for (const look of CORE_LOOKS) {
+      for (const frame of WORKER_FRAMES) {
+        const sp = SPRITES[`worker-${look}-${frame}`];
+        expect(sp, `${look} ${frame}`).toBeDefined();
+        expect(size(sp)).toEqual([WORKER_SIZE.w, WORKER_SIZE.h]);
+        // boots' outline on the last row, so the bottom-anchored sprite stands on its tile
+        expect(sp.rows[WORKER_SIZE.h - 1].replace(/\./g, '').length, `${look} ${frame}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('the four looks differ (headwear and clothes), and the frames of one look differ', () => {
+    const idle = WORKER_LOOKS.map((l) => SPRITES[`worker-${l}-idle`].rows.join(''));
+    expect(new Set(idle).size).toBe(WORKER_LOOKS.length);
+    for (const l of WORKER_LOOKS) {
+      const frames = WORKER_FRAMES.map((f) => SPRITES[`worker-${l}-${f}`].rows.join(''));
+      expect(new Set(frames).size, l).toBe(WORKER_FRAMES.length);
+    }
+  });
+
+  it('has a bubble for every worker need', () => {
+    const needs = ['feed', 'input', 'coins', 'sick', 'sleep', 'contract'];
+    expect([...BUBBLES].sort()).toEqual([...needs].sort());
+    for (const n of needs) expect(size(SPRITES[`bubble-${n}`]), n).toEqual([12, 12]);
   });
 });

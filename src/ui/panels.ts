@@ -136,7 +136,7 @@ const SPECIES_ICON: Record<Building['kind'], string> = {
   coop: 'chicken', barn: 'cow', stable: 'horse-pony',
   pen: 'sheep', mill: 'icon-flour', dairy: 'icon-cheese',
   arena: 'bld-arena',
-  barracks: 'bld-arena', // v3b: Task 4/5/6 (own icon)
+  barracks: 'icon-worker',
 };
 
 function feedChooser(controller: GameController, b: Building): HTMLElement {
