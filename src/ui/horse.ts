@@ -223,7 +223,7 @@ export function openHorsePanel(controller: GameController, scene: FarmScene, hor
       }));
     }
     const stable = s.buildings.find((v) => v.id === a.buildingId);
-    if (stable) actions.append(btn({ icon: `bld-${stable.kind}`, cls: 'wide-icon', onTap: () => openBuildingPanel(controller, scene, stable.id) }));
+    if (stable) actions.append(btn({ icon: `bld-${stable.kind}`, label: T.horse.toStable, cls: 'wide-icon to-stable', onTap: () => openBuildingPanel(controller, scene, stable.id) }));
     into.append(actions);
 
     // outfit (adults only: foals wear no gear)

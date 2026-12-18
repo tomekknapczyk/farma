@@ -40,7 +40,9 @@ function findHorse(s: GameState, id: string): Animal | undefined {
 export function renameHorse(s: GameState, ctx: Ctx, horseId: string, raw: string): ActionResult {
   const a = findHorse(s, horseId);
   if (!a) return { ok: false, reason: 'invalid' };
-  a.name = cleanName(raw, suggestName(s, ctx.rng));
+  // the suggestion (one rng draw) only when the cleaned name is empty: a valid rename never touches the rng
+  const name = cleanName(raw, '');
+  a.name = name !== '' ? name : suggestName(s, ctx.rng);
   return { ok: true };
 }
 

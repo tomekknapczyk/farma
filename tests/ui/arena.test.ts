@@ -139,4 +139,22 @@ describe('arena panel', () => {
     expect(q('.comp-last')).toBeNull();
     c.dispose();
   });
+
+  it('„Dokończ zawody” rides the horse that started; „Super!” goes back to the arena', () => {
+    const { c, horse, q } = setup();
+    horse('h1', 'Iskra');
+    horse('h2', 'Grom');
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    q('.btn.comp-start').click();
+    launches[0].data.onCancel();
+    ([...document.querySelectorAll('.btn.arena-horse')] as HTMLElement[])[1].click(); // pick Grom
+    expect(q('.btn.comp-finish').textContent).toContain('Iskra');
+    q('.btn.comp-finish').click();
+    expect(launches[1].data.horseId).toBe('h1');
+    launches[1].data.onFinish(10);
+    expect(c.state.trophies[0].horseName).toBe('Iskra');
+    q('.btn.result-ok').click();
+    expect(document.querySelector('.btn.arena-train')).not.toBeNull();
+    c.dispose();
+  });
 });

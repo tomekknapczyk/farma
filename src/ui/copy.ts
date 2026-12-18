@@ -175,6 +175,7 @@ export const T = {
     hoovesHint: 'Stuknij kopyta po kolei',
     outfit: 'Strój',
     foal: 'Źrebak',
+    toStable: 'Do stajni',
     resting: (ms: number) => `Odpoczywa ${mmss(ms)}`,
   },
   name: {

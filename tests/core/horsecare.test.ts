@@ -186,4 +186,14 @@ describe('hearts, price, rename', () => {
     expect(HORSE_NAMES).toContain(a.name);
     expectUnchanged(s, () => renameHorse(s, ctx(), 'zzz', 'X'), 'invalid');
   });
+  it('a valid rename does not draw from the game rng; an empty one draws once', () => {
+    const s = farm();
+    addHorse(s, 'h1');
+    let draws = 0;
+    const c = { rng: { next: () => { draws++; return 0.5; } }, events: [] };
+    renameHorse(s, c, 'h1', 'Burza');
+    expect(draws).toBe(0);
+    renameHorse(s, c, 'h1', '  ');
+    expect(draws).toBe(1);
+  });
 });

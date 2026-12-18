@@ -54,7 +54,8 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
     const herd = el('div', 'herd');
     for (const a of animals) {
       const st = statusIcon(a);
-      const card = btn({ icon: animalIcon(a), cls: 'animal', onTap: () => openAnimalPanel(controller, scene, a.id) });
+      const named = a.species === 'horse' && a.name;
+      const card = btn({ icon: animalIcon(a), label: named || undefined, cls: `animal${named ? ' named' : ''}`, onTap: () => openAnimalPanel(controller, scene, a.id) });
       if (st) card.append(icon(st, 'status-badge'));
       herd.append(card);
     }

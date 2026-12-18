@@ -193,6 +193,7 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
       go: (n) => {
         const r = controller.act(sell, item, n);
         if (report(r) && r.ok) showToast(T.plus(r.n ?? 0), 'good');
+        return r.ok;
       },
       onUpdate: () => { count.textContent = T.times(stock()); },
     });
@@ -231,6 +232,7 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
       go: (n) => {
         const r = controller.act(buyCrop, crop, n);
         if (report(r, MARKET.level)) showToast(T.bought, 'good');
+        return r.ok;
       },
       onUpdate: () => {
         unitTag.replaceChildren(price(unit()));
@@ -310,7 +312,8 @@ interface QtyOpts {
   label(n: number): string;
   /** red price on the go button (not enough coins); it stays tappable so the core explains why */
   short?(n: number): boolean;
-  go(n: number): void;
+  /** true when the deal went through: only then the typed amount is reset */
+  go(n: number): boolean;
   onUpdate?(): void;
 }
 
@@ -337,8 +340,8 @@ function qtyPicker(o: QtyOpts): { row: HTMLElement; go: HTMLButtonElement; updat
       const n = clampQty(o.get(), o.max());
       if (n === 0) return;
       input.blur(); // let the list re-render after the deal
-      o.set(0);
-      o.go(n);
+      o.set(0); // before the deal: its notify may rebuild the list from the stored amount
+      if (!o.go(n)) o.set(n); // e.g. too few coins: the chosen amount stays
       update();
     },
   });

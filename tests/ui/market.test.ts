@@ -52,6 +52,20 @@ describe('market tab', () => {
     c.dispose();
   });
 
+  it('a purchase that fails (too few coins) keeps the chosen amount', () => {
+    const { c, row } = setup(3 * PHASE + 1000);
+    c.state.coins = 50;
+    const wheat = row('wheat');
+    (wheat.querySelector('.btn.q-plus10') as HTMLElement).click();
+    const go = wheat.querySelector('.btn.buy-go') as HTMLElement;
+    expect(go.classList.contains('short')).toBe(true);
+    go.click();
+    expect(c.state.coins).toBe(50);
+    expect((wheat.querySelector('input') as HTMLInputElement).value).toBe('10');
+    expect(go.textContent).toBe('Kup 10 → 120');
+    c.dispose();
+  });
+
   it('market and gear tabs are locked below their level', () => {
     const store = { getItem: vi.fn(() => null), setItem: vi.fn() };
     const c = new GameController(store, { speed: 1, seed: 1, debug: false });

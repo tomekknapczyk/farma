@@ -2,7 +2,9 @@
  * Horse name prompt (spec 4.1): a small card at the top of the screen, not a modal: the farm keeps running and
  * other panels stay usable. Prompts queue up (bought horse, foals born, „Zmień”) and are shown one at a time.
  * The card is built once per horse and never re-rendered, so the field keeps its focus and text while the game
- * notifies. Empty field -> the suggestion shown as placeholder. A horse gone meanwhile (sold, new game) is skipped.
+ * notifies. Empty field -> the suggestion shown as placeholder. A horse gone meanwhile (sold) is skipped.
+ * Every entry carries controller.generation: ids repeat across farms, so after an import or a new game the queue is
+ * dropped and the open card closed (never renaming a horse of the new farm).
  */
 import { HORSE_NAME_MAX } from '../core/config';
 import { cleanName, renameHorse, suggestName } from '../core/horsecare';
@@ -13,16 +15,34 @@ import { btn, el, getUiRoot } from './dom';
 import { animalIcon, icon } from './icons';
 import { report } from './toast';
 
-const queue: string[] = [];
-let open: { horseId: string; card: HTMLElement } | null = null;
+interface Entry { horseId: string; gen: number }
+const queue: Entry[] = [];
+let open: (Entry & { card: HTMLElement }) | null = null;
+/** The controller whose generation is watched (one subscription). */
+let watched: GameController | null = null;
 /** Suggestions in the UI never draw from the game rng (keeps ?seed runs reproducible). */
 const uiRng = { next: () => Math.random() };
 
 /** Queues a name prompt for `horseId`; `now` puts it first (the child asked for it with „Zmień”). */
 export function askName(controller: GameController, horseId: string, now = false): void {
-  if (open?.horseId === horseId || queue.includes(horseId)) return;
-  if (now) queue.unshift(horseId); else queue.push(horseId);
+  watch(controller);
+  const gen = controller.generation;
+  if (open?.horseId === horseId || queue.some((e) => e.horseId === horseId)) return;
+  const e = { horseId, gen };
+  if (now) queue.unshift(e); else queue.push(e);
   if (!open) showNext(controller);
+}
+
+/** Drops everything from an older farm when the state is swapped (import, new game). */
+function watch(controller: GameController): void {
+  if (watched === controller) return;
+  watched = controller;
+  let gen = controller.generation;
+  controller.subscribe(() => {
+    if (controller.generation === gen) return;
+    gen = controller.generation;
+    clearNamePrompts();
+  });
 }
 
 /** Foals born on the farm get a prompt too (other species are ignored). */
@@ -41,7 +61,9 @@ export function clearNamePrompts(): void {
 
 function showNext(controller: GameController): void {
   while (queue.length > 0) {
-    const id = queue.shift() as string;
+    const entry = queue.shift() as Entry;
+    if (entry.gen !== controller.generation) continue;
+    const id = entry.horseId;
     const a = controller.state.animals.find((v) => v.id === id && v.species === 'horse');
     if (!a) continue;
     const suggestion = suggestName(controller.state, uiRng);
@@ -57,6 +79,7 @@ function showNext(controller: GameController): void {
     const done = () => {
       const name = cleanName(input.value, input.placeholder || suggestion);
       input.blur();
+      if (entry.gen !== controller.generation) { close(); return; } // a different farm by now
       if (!report(controller.act(renameHorse, id, name))) return;
       close();
     };
@@ -76,7 +99,7 @@ function showNext(controller: GameController): void {
     );
     card.addEventListener('click', (e) => e.stopPropagation());
     getUiRoot().append(card);
-    open = { horseId: id, card };
+    open = { ...entry, card };
     return;
   }
 }

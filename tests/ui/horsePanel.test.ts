@@ -179,4 +179,36 @@ describe('name prompt', () => {
     expect(document.querySelector('.backdrop')).not.toBeNull();
     c.dispose();
   });
+
+  it('import / new game drops queued prompts and closes the card; a same-id horse of the new farm keeps its name', () => {
+    const { c } = setup();
+    c.state.animals.push({ ...c.state.animals[0], id: 'h2', ...newHorseFields('h2', 1, 'Kropka') });
+    askName(c, 'h1');
+    askName(c, 'h2');
+    const notify = () => (c as unknown as { notify(): void }).notify();
+    c.reset(1); // generation++ and notify
+    expect(document.querySelector('.name-card')).toBeNull();
+    // the new farm reuses the ids
+    for (const [id, name] of [['h1', 'Grom'], ['h2', 'Mewa']]) {
+      c.state.animals.push({
+        id, species: 'horse', breed: 'pony', buildingId: 'st', youngMsLeft: 0, sick: false, cycleMs: -1,
+        productReady: false, treat: false, bornOnFarm: false, ...newHorseFields(id, 1, name),
+      });
+    }
+    notify();
+    expect(document.querySelector('.name-card')).toBeNull();
+    expect(c.state.animals.filter((a) => a.species === 'horse').map((a) => a.name)).toEqual(['Grom', 'Mewa']);
+    askName(c, 'h1'); // prompts for the new farm still work
+    expect((document.querySelector('.name-card input') as HTMLInputElement).value).toBe('Grom');
+    c.dispose();
+  });
+
+  it('the stable herd shows horse names; the horse panel has a labelled way back to the stable', () => {
+    const { c } = setup();
+    openHorsePanel(c, {} as FarmScene, 'h1');
+    expect((document.querySelector('.btn.to-stable') as HTMLElement).textContent).toBe('Do stajni');
+    (document.querySelector('.btn.to-stable') as HTMLElement).click();
+    expect((document.querySelector('.herd .btn.animal') as HTMLElement).textContent).toBe('Iskra');
+    c.dispose();
+  });
 });

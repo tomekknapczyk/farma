@@ -20,6 +20,8 @@ import { report, showToast } from './toast';
 const ROSETTES: RosetteColor[] = ['gold', 'silver', 'bronze'];
 /** Horse picked last time (kept when the panel reopens after a run). */
 let picked: string | null = null;
+/** Horse that started this farm's open competition („Dokończ zawody” rides it again, so the trophy names it). */
+let compHorse: string | null = null;
 
 /** Why a horse cannot take part at all (foal, sick), or null. */
 function blocked(a: Animal): string | null {
@@ -62,7 +64,7 @@ export function openArenaPanel(controller: GameController, scene: FarmScene, bui
     onFinish: (clean) => {
       const out: CompetitionScores = { score: 0, rivals: [] };
       const r = controller.act(finishCompetition, id, clean, out);
-      if (report(r) && r.ok) openResult(controller, id, r.n ?? COMPETITION.rivals + 1, out);
+      if (report(r) && r.ok) openResult(controller, id, r.n ?? COMPETITION.rivals + 1, out, reopen);
       else reopen();
     },
     onCancel: reopen, // the competition stays started: „Dokończ zawody” in this season
@@ -114,13 +116,22 @@ export function openArenaPanel(controller: GameController, scene: FarmScene, bui
     if (c && !c.done && !thisSeason) box.append(el('div', 'comp-missed', T.arena.missed));
     let go: HTMLButtonElement;
     if (thisSeason && c && !c.done) {
-      go = btn({ icon: 'icon-rosette-gold', label: T.arena.finish, cls: 'wide-btn comp-go comp-finish', disabled: !sel, onTap: () => { if (sel) compete(sel.id); } });
+      // the starter if it can still ride (not sold, not sick), otherwise the current pick
+      const starter = list.find((a) => a.id === compHorse && blocked(a) === null) ?? sel;
+      go = btn({
+        icon: 'icon-rosette-gold', label: T.arena.finish, sub: starter?.name, cls: 'wide-btn comp-go comp-finish', disabled: !starter,
+        onTap: () => { if (starter) compete(starter.id); },
+      });
     } else if (thisSeason) {
       go = btn({ icon: 'icon-rosette-gold', label: T.arena.done, sub: T.arena.nextSeason, cls: 'wide-btn comp-go comp-done', disabled: true, onTap: () => {} });
     } else {
       go = btn({
         icon: 'icon-rosette-gold', label: T.arena.start, cls: 'wide-btn comp-go comp-start', disabled: !sel || !cur.available,
-        onTap: () => { if (sel && report(controller.act(startCompetition, sel.id))) compete(sel.id); },
+        onTap: () => {
+          if (!sel || !report(controller.act(startCompetition, sel.id))) return;
+          compHorse = sel.id;
+          compete(sel.id);
+        },
       });
     }
     box.append(go);
@@ -132,7 +143,9 @@ export function openArenaPanel(controller: GameController, scene: FarmScene, bui
 }
 
 /** The place, rosette (or a well-done note), prize and the five scores, best first (a tie goes to the player). */
-export function openResult(controller: GameController, horseId: string, place: number, scores: CompetitionScores): void {
+export function openResult(
+  controller: GameController, horseId: string, place: number, scores: CompetitionScores, onDone?: () => void,
+): void {
   const m = openModal(T.result.title, 'icon-trophy');
   const prize = COMPETITION.prizes[place - 1];
   const coins = prize ? prize.coins : COMPETITION.restCoins;
@@ -154,7 +167,7 @@ export function openResult(controller: GameController, horseId: string, place: n
   rows.forEach((r, i) => board.append(el('div', `score-row${r.me ? ' me' : ''}`,
     el('span', 'score-pos', `${i + 1}.`), el('span', 'score-name', r.name), el('span', 'score-val', T.result.score(r.score)))));
   m.body.append(board);
-  m.body.append(btn({ label: T.super, cls: 'super result-ok', onTap: () => m.close() }));
+  m.body.append(btn({ label: T.super, cls: 'super result-ok', onTap: () => { m.close(); onDone?.(); } }));
 }
 
 /** Rosette counts and the trophy list, newest first (stable panel). */
