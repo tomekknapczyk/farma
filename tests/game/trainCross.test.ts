@@ -119,6 +119,53 @@ describe('cross-country', () => {
     expect(windowMs((r) => r.bars.findIndex((b, i) => i > 0 && b.kind === 'double' && r.bars[i - 1].obstacle === b.obstacle))).toBeGreaterThanOrEqual(400);
   });
 
+  /**
+   * Plays the run with ideal presses, except the double `d`: its 1st log pressed `off1Ms` after the ideal moment,
+   * the 2nd tap `tap2Ms` after the 1st tap (whatever the horse is doing then). 1 ms steps.
+   */
+  function tapTap(stars: number, seed: number, off1Ms: number, tap2Ms: number): { h1: boolean; h2: boolean } {
+    const run = make(stars, seed);
+    const d = run.obstacles.findIndex((o) => o.kind === 'double');
+    const b1 = run.bars.findIndex((b) => b.obstacle === d);
+    let next = 0, t1 = -1, p2 = false;
+    while (!run.finished) {
+      let press = false;
+      if (next < b1 && run.x >= idealCrossTakeoffX(run, next)) { press = true; next++; }
+      else if (next === b1 && run.x >= idealCrossTakeoffX(run, b1) + run.speed * off1Ms / 1000) { press = true; next = b1 + 2; t1 = run.timeMs; }
+      else if (t1 >= 0 && !p2 && run.timeMs >= t1 + tap2Ms) { press = true; p2 = true; }
+      else if (p2 && next < run.bars.length && run.x >= idealCrossTakeoffX(run, next)) { press = true; next++; }
+      stepCross(run, 1, press);
+    }
+    return { h1: run.bars[b1].hit, h2: run.bars[b1 + 1].hit };
+  }
+  /** Latest 1st-log press offset (ms after ideal, 10 ms steps) that still clears the 1st log. */
+  function lateClean(stars: number, seed: number): number {
+    let late = 0;
+    for (let o = 0; o <= 600; o += 10) if (!tapTap(stars, seed, o, 1e9).h1) late = o;
+    return late;
+  }
+
+  it('double, quick tap-tap: a late-but-clean 1st jump + a 2nd tap 300 ms later clears both logs (stars 0 and 5)', () => {
+    expect(CROSS.airPressBufferMs).toBeGreaterThanOrEqual(jumpParams(5).airMs);
+    for (const stars of [0, 5]) {
+      const seed = findSeed((r) => r.obstacles.some((o) => o.kind === 'double'), stars);
+      for (const off1 of [lateClean(stars, seed), 0, -lateClean(stars, seed)]) {
+        const r = tapTap(stars, seed, off1, 300);
+        expect(r).toEqual({ h1: false, h2: false });
+      }
+    }
+  });
+
+  it('double: after a late-but-clean 1st jump the 2nd tap has a clean window >= 450 ms (stars 0 and 5)', () => {
+    for (const stars of [0, 5]) {
+      const seed = findSeed((r) => r.obstacles.some((o) => o.kind === 'double'), stars);
+      const off1 = lateClean(stars, seed);
+      let n = 0;
+      for (let t = 100; t <= 2500; t += 10) if (!tapTap(stars, seed, off1, t).h2) n++;
+      expect(n * 10).toBeGreaterThanOrEqual(450);
+    }
+  });
+
   it('gaps are fair: after a landing there is at least the reaction time before the next take-off (except inside a double)', () => {
     for (let seed = 0; seed < 200; seed++) {
       for (const stars of [0, 5]) {

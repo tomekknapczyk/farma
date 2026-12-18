@@ -127,4 +127,11 @@ describe('treats', () => {
     for (let i = 0; i < 100 && !g.finished; i++) stepTreats(g, 1000, first.x);
     expect(first.caught).toBe(true);
   });
+  it('a too short round is stretched to TREATS.minDurationMs (catch times stay in order and inside the round)', () => {
+    const g = createTreats({ durationMs: 1000, stars: 0, seed: 1, width: W });
+    expect(g.durationMs).toBe(TREATS.minDurationMs);
+    const c = g.items.map((i) => i.catchMs);
+    for (let i = 1; i < c.length; i++) expect(c[i]).toBeGreaterThan(c[i - 1]);
+    for (const it of g.items) { expect(it.spawnMs).toBeGreaterThanOrEqual(0); expect(it.catchMs).toBeLessThanOrEqual(g.durationMs); }
+  });
 });

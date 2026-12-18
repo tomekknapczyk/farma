@@ -1,12 +1,13 @@
 /**
  * Cross-country training (v3c spec 4.5). Pure and Phaser-free: the scene only draws a Cross.
  *
- * Same horse and jump as the jumps training (pressJump / substepJumper / touchesBar from jump/physics.ts, incl.
- * the 120 ms press buffer), over terrain obstacles:
+ * Same horse and jump as the jumps training (pressJump / substepJumper / touchesBar from jump/physics.ts), over
+ * terrain obstacles:
  * - log: a plain jump (the body must clear it, like a rail);
  * - ditch: water, wider than a log (take off earlier); the hooves must not touch the water;
- * - double: two logs one jump-length apart: tap again during the first jump's descent (or right after the
- *   landing) to jump on landing; clean only if both logs are clear;
+ * - double: two logs one jump-length apart: a 2nd tap any time during the 1st jump (kept for the whole jump,
+ *   CROSS.airPressBufferMs) jumps again on landing, so a quick tap-tap clears both; a tap after the landing works
+ *   too. Clean only if both logs are clear;
  * - hill: no jump; the horse slows uphill and speeds up downhill and the terrain rises (terrainAt). Never counts.
  * Score: clean jumpable obstacles; max = their number (= trainingParams('cross', stars).count).
  * Units: side-view world px like the jump run; `horseY` is the height above the local terrain.
@@ -28,8 +29,16 @@ export const CROSS = {
   double: { w: 16, l: -6, r: 6, height: 10 },
   /** Hill: length, top height (px) and speed factors up/down. */
   hill: { len: 72, h: 10, up: 0.75, down: 1.3 },
-  /** Double: the 2nd log's ideal take-off comes this long after the ideal landing of the 1st jump (s). */
-  doubleDelayS: 0.1,
+  /**
+   * Double: the 2nd log's ideal take-off comes this long after the ideal landing of the 1st jump (s). 0 = a jump
+   * straight on landing is as good for the 2nd log as the 1st jump was for the 1st (same window, both directions).
+   */
+  doubleDelayS: 0,
+  /**
+   * A tap in the air is kept this long (ms) and jumps on landing: longer than any jump (5 stars: 1450 ms), so a child's
+   * quick tap-tap on a double always works. The jumps and the competition keep JUMP.bufferMs (120 ms).
+   */
+  airPressBufferMs: 1500,
   /** A hill starts at least this long after the ideal landing of the jump before it (s). */
   hillAfterS: 0.5,
   /** Chances per obstacle after the first (always a log): ditch, double; a hill before it. */
@@ -111,7 +120,6 @@ export function createCross(opts: { count: number; speed: number; stars: number;
   };
 
   let lastTakeoff = 0;
-  let lastEnd = 0; // x the next take-off must not come before
   for (let i = 0; i < opts.count; i++) {
     let t: number;
     if (i === 0) {
@@ -126,7 +134,6 @@ export function createCross(opts: { count: number; speed: number; stars: number;
         t = Math.max(t, end + speed * JUMP.reactionS);
       }
     }
-    t = Math.max(t, lastEnd);
     const roll = i === 0 ? 1 : rng.next();
     const kind: CrossBarKind = roll < CROSS.ditchChance ? 'ditch' : roll < CROSS.ditchChance + CROSS.doubleChance ? 'double' : 'log';
     const oi = obstacles.length;
@@ -139,7 +146,6 @@ export function createCross(opts: { count: number; speed: number; stars: number;
       x2 = second.x;
     }
     obstacles.push({ kind, x: first.x, x2, hit: false, passed: false });
-    lastEnd = lastTakeoff;
   }
   const lastBar = bars[bars.length - 1];
   return {
@@ -166,10 +172,10 @@ function speedAt(run: Cross, x: number): number {
   return run.speed;
 }
 
-/** Advances the run by dtMs; `jumpPressed` = a tap this step (jump, or buffered in the air like the jumps). */
+/** Advances the run by dtMs; `jumpPressed` = a tap this step (jump, or in the air: jump again on landing). */
 export function stepCross(run: Cross, dtMs: number, jumpPressed: boolean): void {
   if (run.finished || !(dtMs > 0)) return;
-  if (jumpPressed) pressJump(run);
+  if (jumpPressed) pressJump(run, CROSS.airPressBufferMs);
   let left = dtMs;
   while (left > 0 && !run.finished) {
     const ms = Math.min(left, JUMP.substepMs);

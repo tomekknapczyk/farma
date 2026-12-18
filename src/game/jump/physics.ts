@@ -142,14 +142,17 @@ export function stepRun(run: Run, dtMs: number, jumpPressed: boolean): void {
   }
 }
 
-/** A tap: take off from the ground, or in the air keep the press for JUMP.bufferMs (jumps again on landing). */
-export function pressJump(j: Jumper): void {
+/**
+ * A tap: take off from the ground, or in the air keep the press for `bufferMs` (jumps again on landing).
+ * The jumps and the competition use JUMP.bufferMs; cross-country keeps a press for the whole jump (CROSS).
+ */
+export function pressJump(j: Jumper, bufferMs: number = JUMP.bufferMs): void {
   if (j.onGround) {
     j.onGround = false;
     j.vy = j.v0;
     j.bufferMs = 0;
   } else {
-    j.bufferMs = JUMP.bufferMs;
+    j.bufferMs = bufferMs;
   }
 }
 

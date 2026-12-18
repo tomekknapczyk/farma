@@ -43,6 +43,8 @@ export const TREATS = {
   /** Junk keeps this extra gap (px) from the strip between the treats around it (beyond the two hitboxes). */
   clearPx: 8,
   substepMs: 16,
+  /** Shortest round (ms): below it the catch times (firstCatchS .. duration - endPadS) would not fit. */
+  minDurationMs: 5000,
 } as const;
 
 export interface TreatItem {
@@ -80,9 +82,9 @@ export interface Treats {
   readonly horseSpeed: number;
 }
 
-/** `count` (treats) defaults to trainingParams('treats', stars).count; durationMs normally TRAIN.treatsMs. */
+/** `count` (treats) defaults to trainingParams('treats', stars).count; durationMs normally TRAIN.treatsMs (min TREATS.minDurationMs). */
 export function createTreats(opts: { durationMs?: number; stars: number; seed: number; width: number; count?: number }): Treats {
-  const durationMs = opts.durationMs ?? TRAIN.treatsMs;
+  const durationMs = Math.max(TREATS.minDurationMs, opts.durationMs ?? TRAIN.treatsMs);
   const tp = trainingParams('treats', opts.stars);
   const stars = clampStars(opts.stars);
   const goods = Math.max(0, Math.floor(opts.count ?? tp.count));
