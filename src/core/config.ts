@@ -102,7 +102,7 @@ export const HARVESTER = { level: 14, cost: 2500, size: 3 };
 export const ORDERS = { level: 15, slots: 3, refillMs: 120000, rewardFactor: 1.5, minXp: 10 };
 
 // harvest/collect XP live in CROPS[crop].xp / PRODUCTS[product].xp
-export const XP = { feed: 1, plant: 1, treat: 1, sellHorse: 10, buy: 5, brush: 2, hooves: 2 };
+export const XP = { feed: 1, plant: 1, treat: 1, sellHorse: 10, buy: 5, brush: 1, hooves: 1 };
 export const MAX_LEVEL = 15;
 /** Scales the steps from level 10 up (spec 4.7); levels 1-9 never change. Tuned by scripts/sim.ts 2026-12-04: bot lvl 15 at ~1080-1100 min (seeds 1-3); scale 1 gave ~1610. */
 export const XP_SCALE_ABOVE_10 = 0.5;
@@ -147,7 +147,7 @@ export const MAX_HEARTS = 3;
 export const HORSE_NAME_MAX = 12;
 
 /** Jumping training at the arena (spec 4.3): skill += clean jumps, xp = xpBase + clean jumps. */
-export const TRAINING = { fences: 8, restMs: 600_000, happinessCost: 0.5, xpBase: 3 };
+export const TRAINING = { fences: 8, restMs: 3_000_000, happinessCost: 0.5, xpBase: 0 };
 /** Skill points needed for 0..5 stars. */
 export const SKILL_STARS = [0, 10, 25, 45, 70, 100];
 
@@ -158,11 +158,11 @@ export const COMPETITION: {
 } = {
   fences: 12, starBonus: 0.5, fullHeartsBonus: 0.5, rivals: 4,
   prizes: [
-    { rosette: 'gold', coins: 300, xp: 30 },
-    { rosette: 'silver', coins: 150, xp: 20 },
-    { rosette: 'bronze', coins: 75, xp: 10 },
+    { rosette: 'gold', coins: 300, xp: 10 },
+    { rosette: 'silver', coins: 150, xp: 6 },
+    { rosette: 'bronze', coins: 75, xp: 3 },
   ],
-  restCoins: 25, restXp: 5,
+  restCoins: 25, restXp: 2,
 };
 
 /** Horse gear (spec 4.5). Id = `${slot}-${colour}`. Plain colours cost coins, gold ones cost rosettes. */

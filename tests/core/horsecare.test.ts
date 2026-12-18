@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { giveTreat } from '../../src/core/animals';
-import { BREEDS, HORSE_CARE, HORSE_NAMES, HORSE_NAME_MAX } from '../../src/core/config';
+import { BREEDS, HORSE_CARE, HORSE_NAMES, HORSE_NAME_MAX, XP } from '../../src/core/config';
 import { brushHorse, cleanHooves, cleanName, heartsOf, horseSalePrice, renameHorse, suggestName, updateHorseCare } from '../../src/core/horsecare';
 import { buyHorse, sellHorse } from '../../src/core/horses';
 import { newHorseFields, nameChars } from '../../src/core/state';
@@ -89,13 +89,13 @@ describe('buy / birth names and hearts', () => {
 });
 
 describe('care', () => {
-  it('brush: +1 heart, +2 XP; second brush not-ready; works after 10 min', () => {
+  it('brush: +1 heart, +XP.brush; second brush not-ready; works after 10 min', () => {
     const s = farm();
     const a = addHorse(s, 'h1');
     const c = ctx();
     expect(brushHorse(s, c, 'h1')).toEqual({ ok: true });
     expect(a.happiness).toBe(2);
-    expect(s.xp).toBe(2);
+    expect(s.xp).toBe(XP.brush);
     expectUnchanged(s, () => brushHorse(s, ctx(), 'h1'), 'not-ready');
     s.timeMs += HORSE_CARE.brushCooldownMs;
     expect(brushHorse(s, c, 'h1')).toEqual({ ok: true });
@@ -114,14 +114,14 @@ describe('care', () => {
     const a = addHorse(s, 'h1', { happiness: 2.5 });
     brushHorse(s, ctx(), 'h1');
     expect(a.happiness).toBe(3);
-    expect(s.xp).toBe(2);
+    expect(s.xp).toBe(XP.brush);
   });
-  it('hooves: +0.5, +2 XP, 15 min cooldown, independent of brush', () => {
+  it('hooves: +0.5, +XP.brush, 15 min cooldown, independent of brush', () => {
     const s = farm();
     const a = addHorse(s, 'h1');
     expect(cleanHooves(s, ctx(), 'h1')).toEqual({ ok: true });
     expect(a.happiness).toBe(1.5);
-    expect(s.xp).toBe(2);
+    expect(s.xp).toBe(XP.hooves);
     expectUnchanged(s, () => cleanHooves(s, ctx(), 'h1'), 'not-ready');
     expect(brushHorse(s, ctx(), 'h1')).toEqual({ ok: true });
   });

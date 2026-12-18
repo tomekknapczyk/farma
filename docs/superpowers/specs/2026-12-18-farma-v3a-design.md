@@ -53,8 +53,8 @@ Oznaczenia: **[ustalone]** decyzja rodzica, **[decyzja projektanta]** propozycja
 ### 4.2 Pielęgnacja i zadowolenie **[ustalone]**
 - `happiness` 0–3 (serduszka, pokazywane w połówkach). Spada o **1 serce na 20 min** gry. **[do strojenia]**
 - Czynności w panelu konia (pełnoekranowe zbliżenie konia):
-  - **Szczotkowanie**: przesuwanie palcem po koniu; pasek napełnia się po ok. 2 s ruchu → +1 serce, +2 XP. Potem przerwa **10 min** (czas gry). **[do strojenia]**
-  - **Kopyta**: stuknięcie w 4 kopyta po kolei (podświetlone) → +0,5 serca, +2 XP, przerwa 15 min.
+  - **Szczotkowanie**: przesuwanie palcem po koniu; pasek napełnia się po ok. 2 s ruchu → +1 serce, +1 XP (dostrojone symulacją 2026-12-18; było 2). Potem przerwa **10 min** (czas gry). **[do strojenia]**
+  - **Kopyta**: stuknięcie w 4 kopyta po kolei (podświetlone) → +0,5 serca, +1 XP (dostrojone symulacją 2026-12-18; było 2), przerwa 15 min.
   - **Marchewka**: istniejący smakołyk dla konia daje też +0,5 serca.
 - Start: kupiony koń ma **1 serce**, źrebak urodzony na farmie **2 serca**. Źrebaki można pielęgnować (nie trenować). **[decyzja projektanta]**
 - XP za szczotkowanie i kopyta tylko wtedy, gdy czynność **faktycznie podnosi serca** (przy 3 sercach czynność jest możliwa, ale bez XP). **[decyzja projektanta]**
@@ -66,14 +66,14 @@ Oznaczenia: **[ustalone]** decyzja rodzica, **[decyzja projektanta]** propozycja
 - Panel ujeżdżalni: wybór konia (dorosły, zdrowy, nie zmęczony) → „Trening”.
 - **Mini-gra „Skoki”** (pełny ekran, widok z boku w stylu pikselowym gry): koń biegnie sam w prawo, nadjeżdżają przeszkody; **stuknięcie = skok**. Przejazd treningowy: **8 przeszkód**, ok. 30 s. Strącenie przeszkody: przeszkoda się przewraca, koń biegnie dalej (bez upadków). Wynik: liczba czystych skoków.
 - Umiejętność konia: `skill` w punktach, **gwiazdki 0–5** (progi np. 0, 10, 25, 45, 70, 100 **[do strojenia]**). Trening dodaje punkty = liczba czystych skoków. Wyższe gwiazdki: koń skacze wyżej i dłużej (łatwiejsze wyczucie momentu skoku).
-- Trening męczy: po treningu koń odpoczywa **10 min**, a zadowolenie spada o 0,5 serca (zachęca do pielęgnacji). XP za trening: 3 + liczba czystych skoków.
+- Trening męczy: po treningu koń odpoczywa **50 min** (dostrojone symulacją 2026-12-18; było 10), a zadowolenie spada o 0,5 serca (zachęca do pielęgnacji). XP za trening: liczba czystych skoków (dostrojone symulacją 2026-12-18; było 3 + skoki).
 - Mini-gra pauzuje się, gdy karta jest ukryta; czas farmy w tle płynie normalnie po wyjściu z mini-gry (podczas mini-gry farma stoi). **[decyzja projektanta]**
 
 ### 4.4 Zawody i rozety **[ustalone]**
 - Wymagają ujeżdżalni. **Raz na porę roku** jedne zawody (tablica w panelu ujeżdżalni: „Zawody: Wiosna — zapisz konia”).
 - Przejazd zawodów: ta sama mini-gra, **12 przeszkód**, trochę szybciej. Wynik gracza = czyste skoki + premia za gwiazdki konia (+0,5 pkt za gwiazdkę) + premia za serduszka (+0,5 pkt przy pełnych 3).
 - Rywale: 4 komputerowi zawodnicy z wynikami losowanymi z `rng` w przedziale zależnym od liczby odbytych zawodów (rosnąca trudność, ale zawsze do wygrania przy czystym przejeździe dobrze wytrenowanego konia).
-- Nagrody: 1. miejsce rozeta złota + 300 monet + 30 XP; 2. srebrna + 150 + 20; 3. brązowa + 75 + 10; dalej 25 monet + 5 XP. **[do strojenia]**
+- Nagrody: 1. miejsce rozeta złota + 300 monet + 10 XP; 2. srebrna + 150 + 6; 3. brązowa + 75 + 3; dalej 25 monet + 2 XP (XP dostrojone symulacją 2026-12-18; było 30/20/10/5).
 - Każde zawody zapisują trofeum `{ rok, pora, miejsce, imię konia }`. **Gablota** w panelu stajni pokazuje puchary i rozety.
 
 ### 4.5 Stroje **[ustalone]**
@@ -96,6 +96,8 @@ Ujeżdżalnia (+`@winter`), mini-gra: tło łąki i trybun w 4 porach roku, koni
 
 ## 7. Tempo
 Zajęcia z końmi dają XP, więc symulacja (bot 40 akcji/min) z **pełną stajnią (3 konie, po rozbudowie 6)**: pielęgnacja każdego konia i trening każdego co przerwę, zawody raz na porę roku. Czasy lvl 2/3/6/10/15 nie mogą spaść o więcej niż **10%** względem v2. Jeśli spadają — zmniejszyć XP za konie (nie progi).
+
+**Wynik strojenia (dostrojone symulacją 2026-12-18, seedy 1–3, 20 h):** lvl 2/3/6/10/15 = 6 / 15 / ~98 / ~500–522 / ~949–967 min (v2: 6 / 15 / ~98 / ~556 / ~1080). Bot kupuje paszę na targu, gdy brak jej w magazynie (samo to, bez koni, daje ok. 521 / 974 min — zimą zwierzęta nie głodują), więc część różnicy nie pochodzi od koni. XP z koni bez dostrojenia: lvl 10 ≈ 428–482, lvl 15 ≈ 824–906 min.
 
 ## 8. Wdrożenie
 Gałąź `feat/farma-v3a`; strojenie w osobnej kopii; na `main` dopiero po recenzji całości, teście migracji i po „Zapisz kopię” na iPadzie.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildBuilding } from '../../src/core/animals';
-import { SEASON_MS, TRANSITION_MS, TRAINING } from '../../src/core/config';
+import { SEASON_MS, TRANSITION_MS, TRAINING, COMPETITION } from '../../src/core/config';
 import { canTrain, currentCompetition, finishCompetition, finishTraining, startCompetition, starsOf } from '../../src/core/arena';
 import { heartsOf } from '../../src/core/horsecare';
 import { newHorseFields } from '../../src/core/state';
@@ -60,7 +60,7 @@ describe('training', () => {
     expect(canTrain(s, 'h1')).toEqual({ ok: true });
     expect(finishTraining(s, ctx(), 'h1', 8)).toEqual({ ok: true });
     expect(a.skill).toBe(8);
-    expect(s.xp - xp).toBe(11);
+    expect(s.xp - xp).toBe(TRAINING.xpBase + 8);
     expect(heartsOf(a)).toBe(0.5);
     expect(a.trainAtMs).toBe(1000 + TRAINING.restMs);
     expect(canTrain(s, 'h1')).toEqual({ ok: false, reason: 'not-ready' });
@@ -125,7 +125,7 @@ describe('competitions', () => {
     expect(finishCompetition(s, c, 'h1', 12)).toEqual({ ok: true, n: 1 });
     expect(s.rosettes.gold).toBe(1);
     expect(s.coins - coins).toBe(300);
-    expect(s.xp - xp).toBeGreaterThanOrEqual(30);
+    expect(s.xp - xp).toBeGreaterThanOrEqual(COMPETITION.prizes[0].xp);
     expect(s.trophies).toEqual([{ id: 't' + (s.nextId - 1), year: 0, season: 'spring', place: 1, horseName: 'Iskra' }]);
     expect(s.competition?.done).toBe(true);
     expect(c.events.some((e) => e.type === 'gain' && e.animalId === 'h1' && e.coins === 300)).toBe(true);
