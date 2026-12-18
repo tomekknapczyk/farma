@@ -1,8 +1,9 @@
 import {
   BIRTH_CHANCE, BIRTH_CHANCE_TREAT, BUILDINGS, CROPS, PROCESSORS, PRODUCTS, SICK_CHANCE, SPECIES, TREAT_SPEED, TROUGH_CAP, TROUGH_CAP_UP,
-  UPGRADE, XP, HORSE_CARE,
+  UPGRADE, XP, HORSE_CARE, MAX_HEARTS,
 } from './config';
 import { addXp, isUnlocked, spend } from './economy';
+import { heartsOf, suggestName } from './horsecare';
 import { inheritBreed } from './horses';
 import { canPlace } from './map';
 import { newHorseFields, newId } from './state';
@@ -79,6 +80,7 @@ export function giveTreat(s: GameState, ctx: Ctx, animalId: string): ActionResul
   if (s.storage.carrot < 1) return { ok: false, reason: 'no-item' };
   s.storage.carrot -= 1;
   a.treat = true;
+  if (a.species === 'horse') a.happiness = Math.min(MAX_HEARTS, (a.happiness ?? 0) + HORSE_CARE.treatHearts);
   addXp(s, ctx, XP.treat);
   return { ok: true };
 }
@@ -148,7 +150,9 @@ export function updateAnimals(s: GameState, ctx: Ctx, dt: number): void {
     );
     const inBuilding = s.animals.filter((o) => o.buildingId === b.id).length;
     if (mates.length >= 2 && inBuilding < capacity(b)) {
-      const chance = a.treat && a.species === 'horse' ? BIRTH_CHANCE_TREAT : BIRTH_CHANCE;
+      let chance = a.treat && a.species === 'horse' ? BIRTH_CHANCE_TREAT : BIRTH_CHANCE;
+      // the horse whose cycle triggered this roll must be well cared for (spec 4.2)
+      if (a.species === 'horse' && heartsOf(a) >= HORSE_CARE.birthBoostAt) chance *= HORSE_CARE.birthBoost;
       if (ctx.rng.next() < chance) {
         let breed = null;
         if (a.species === 'horse') {
@@ -159,8 +163,8 @@ export function updateAnimals(s: GameState, ctx: Ctx, dt: number): void {
           id: newId(s, 'a'), species: a.species, breed, buildingId: b.id, youngMsLeft: def.youngMs, sick: false,
           cycleMs: -1, productReady: false, treat: false, bornOnFarm: true,
         };
-        // v3 save needs these on every horse; Task 2 picks the name (suggestName) and handles the name prompt
-        if (a.species === 'horse') Object.assign(young, newHorseFields(young.id, HORSE_CARE.startFoal));
+        // the UI answers the 'born' event with a name prompt
+        if (a.species === 'horse') Object.assign(young, newHorseFields(young.id, HORSE_CARE.startFoal, suggestName(s, ctx.rng)));
         s.animals.push(young);
         ctx.events.push({ type: 'born', animalId: young.id });
       }
