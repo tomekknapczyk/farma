@@ -75,6 +75,8 @@ Baraki 2×2 (+`@winter`), 4 wyglądy pracownika (ok. 12×20 px: stoi, 2 klatki c
 ## 7. Tempo
 Pracownicy nie dają XP, ale zwalniają ręce gracza. Symulacja (bot 40 akcji/min, jak v3a) z barakami od 8. poziomu i pełną obsadą (opiekun obory, rolnik pszenicy, młynarz): czasy lvl 10 i 15 nie krótsze niż **90%** v3a (≥ 510 / ≥ 1000 min); lvl 2/3/6 bez zmian (baraki od 8). Gdy za szybko — wolniejsze rundy (nie progi XP, nie pensja).
 
+**Wynik (zmierzone symulacją 2026-12-18, bez zmian):** seedy 1–3, 20 h, bot z barakami, 3 pracownikami (pensja 1000, odnawiana co rok gry) i bez ręcznej pracy tego, co robią pracownicy. Lvl 10: 590–598 min (v3a 560–567), lvl 15: 1157–1169 min (v3a 1105–1117); lvl 2/3/6/8 bez zmian (6 / 15 / 102–103 / 288–292). Cele ≥ 510 / ≥ 1000 spełnione z zapasem — stałe `WORKERS` bez zmian (pensja zjada więcej, niż pracownicy oszczędzają ręcznej pracy; bot ma limit akcji, więc pracownicy nie przyspieszają).
+
 ## 8. Wdrożenie
 Gałąź `feat/farma-v3b`; strojenie w osobnej kopii; test na iPadzie przez Safari w sieci domowej; na `main` po recenzji całości, teście migracji i „Zapisz kopię”.
 

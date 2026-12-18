@@ -18,7 +18,7 @@
 // season (1 tap, 10/12 clean, busy 30 s). When a trough is empty and storage has none of its feed, 10 units are bought on
 // the market (free of taps) - the coins spent are reported. Tuned 2026-12-18 (see spec section 7).
 // Note: seeds barely differ, only weather and sickness are random.
-import { BUILDINGS, CROPS, FIELD_COST, HARVESTER, MAP_SIZE, MAX_LEVEL, PARCEL_SIZE, PROCESSORS, SPECIES, TRACTOR, parcelCost } from '../src/core/config';
+import { BUILDINGS, CROPS, WORKERS, FIELD_COST, HARVESTER, MAP_SIZE, MAX_LEVEL, PARCEL_SIZE, PROCESSORS, SPECIES, TRACTOR, parcelCost } from '../src/core/config';
 import { buildBuilding, buyAnimal, callVet, capacity, collectProduct, fillTrough, upgradeBuilding } from '../src/core/animals';
 import { buildField, canPlantNow, harvest, isReady, plant, water } from '../src/core/crops';
 import { isUnlocked, sell } from '../src/core/economy';
@@ -26,6 +26,7 @@ import { buyHarvester, useHarvester } from '../src/core/harvester';
 import { buyHorse, sellHorse } from '../src/core/horses';
 import { currentCompetition, canTrain, finishCompetition, finishTraining, hasArena, startCompetition } from '../src/core/arena';
 import { brushHorse, cleanHooves } from '../src/core/horsecare';
+import { assignJob, hireCandidates, hireWorker, renewWorker, workerAt, workerSlots } from '../src/core/workers';
 import { buyCrop, marketPrice } from '../src/core/market';
 import { buyParcel, canPlace } from '../src/core/map';
 import { fulfillOrder, discardOrder } from '../src/core/orders';
@@ -86,13 +87,47 @@ function findSpot(s: GameState, w: number, h: number, fromEnd: boolean): [number
   return null;
 }
 
+const WORKERS_ON = arg('workers', 1) === 1;
+let hired = 0, renewed = 0;
+
+/** v3b: hire into free slots, renew expired contracts, assign keeper (barn, else coop) / wheat farmer / miller (mill). Keeps 1 wage spare. */
+function workerStep(s: GameState, ctx: Ctx): void {
+  if (!WORKERS_ON) return;
+  for (const w of s.workers) {
+    if (s.timeMs >= w.contractUntilMs && s.coins >= 2 * WORKERS.wage && renewWorker(s, ctx, w.id).ok) renewed++;
+  }
+  while (s.workers.length < workerSlots(s) && s.coins >= 2 * WORKERS.wage) {
+    if (!hireWorker(s, ctx, hireCandidates(s, ctx.rng)[0]).ok) break;
+    hired++;
+  }
+  const kb = s.buildings.find((b) => b.kind === 'barn') ?? s.buildings.find((b) => b.kind === 'coop');
+  const mill = s.buildings.find((b) => b.kind === 'mill');
+  for (const w of s.workers) {
+    if (w.job || s.timeMs >= w.contractUntilMs) continue;
+    if (kb && !workerAt(s, kb.id) && s.animals.some((a) => a.buildingId === kb.id)) { assignJob(s, ctx, w.id, { kind: 'animals', buildingId: kb.id }); continue; }
+    if (!s.workers.some((o) => o.job?.kind === 'farmer') && s.fields.length >= WORKERS.farmerFields) {
+      const ids = s.fields.slice(0, WORKERS.farmerFields).map((f) => f.id);
+      if (assignJob(s, ctx, w.id, { kind: 'farmer', crop: 'wheat', fieldIds: ids }).ok) continue;
+    }
+    if (mill && !workerAt(s, mill.id)) assignJob(s, ctx, w.id, { kind: 'miller', buildingId: mill.id });
+  }
+}
+
 function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number; seen: Map<string, number> }): void {
   const animalsExist = s.animals.length > 0;
   const tap = (): boolean => { if (bud.taps < 1) return false; bud.taps -= 1; return true; };
   const hasField = (x: number, y: number) => s.fields.some((f) => f.x === x && f.y === y);
+  // what active workers do is not done by hand
+  const active = s.workers.filter((w) => w.job && s.timeMs < w.contractUntilMs);
+  const farmed = new Set<string>(), tended = new Set<string>();
+  for (const w of active) {
+    if (w.job!.kind === 'farmer') (w.job as { fieldIds: string[] }).fieldIds.forEach((id) => farmed.add(id));
+    else tended.add((w.job as { buildingId: string }).buildingId);
+  }
+  const mine = s.fields.filter((f) => !farmed.has(f.id));
   if (s.hasHarvester) {
     for (;;) {
-      const ready = s.fields.filter(isReady);
+      const ready = mine.filter(isReady);
       if (ready.length === 0) break;
       let best = ready[0], bestN = 0;
       for (const c of ready) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -106,25 +141,27 @@ function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number; seen: Map<string
   }
   if (s.hasTractor) {
     const covered = new Set<string>();
-    for (const f of s.fields.slice().sort((a, b) => a.y - b.y || a.x - b.x)) {
+    for (const f of mine.slice().sort((a, b) => a.y - b.y || a.x - b.x)) {
       if (covered.has(`${f.x},${f.y}`)) continue;
       const seg: typeof s.fields = [];
-      for (let i = 0; i < TRACTOR.rowLength && hasField(f.x + i, f.y); i++) {
+      // a farmer's field inside the row is left alone (hasField still sees it, so segments are cut there)
+      for (let i = 0; i < TRACTOR.rowLength && hasField(f.x + i, f.y) && !farmed.has(s.fields.find((g) => g.x === f.x + i && g.y === f.y)!.id); i++) {
         covered.add(`${f.x + i},${f.y}`);
         seg.push(s.fields.find((g) => g.x === f.x + i && g.y === f.y)!);
       }
       if (seg.some((g) => isReady(g) || (g.crop !== null && !g.watered)) && tap()) useTractor(s, ctx, f.x, f.y);
     }
   } else {
-    for (const f of s.fields) if (isReady(f) && tap()) harvest(s, ctx, f.id);
+    for (const f of mine) if (isReady(f) && tap()) harvest(s, ctx, f.id);
   }
   for (const a of s.animals) {
-    if (a.productReady && tap()) collectProduct(s, ctx, a.id);
+    if (a.productReady && !tended.has(a.buildingId ?? '') && tap()) collectProduct(s, ctx, a.id);
     if (a.sick) callVet(s, ctx, a.id);
   }
   // processors: load, collect
   for (const b of s.buildings) {
     if (!(b.kind in PROCESSORS) || !b.proc) continue;
+    if (tended.has(b.id)) continue;
     const def = PROCESSORS[b.kind as ProcessorKind];
     const spare = def.input === 'wheat' ? s.storage.wheat - FEED_STOCK : s.storage[def.input];
     const k = Math.floor(spare / def.inputQty);
@@ -141,7 +178,7 @@ function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number; seen: Map<string
     for (const [i, q] of Object.entries(o.items) as [ItemId, number][]) need[i] = Math.max(need[i] ?? 0, q);
   }
   // plant: most expensive plantable crop; wheat first if feed stock is low
-  const empty = s.fields.filter((f) => f.crop === null);
+  const empty = mine.filter((f) => f.crop === null);
   if (empty.length > 0) {
     const options = CROP_IDS.filter((c) => canPlantNow(s, c).ok && (s.freeSeeds[c] > 0 || s.coins >= CROPS[c].seed));
     const byPrice = options.slice().sort((a, b) => CROPS[b].price * CROPS[b].yield / CROPS[b].growMs - CROPS[a].price * CROPS[a].yield / CROPS[a].growMs);
@@ -153,7 +190,7 @@ function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number; seen: Map<string
       if (!plant(s, ctx, f.id, pick).ok) { bud.taps += 1; break; }
     }
   }
-  if (!s.hasTractor) for (const f of s.fields) if (f.crop !== null && !f.watered && tap()) water(s, ctx, f.id);
+  if (!s.hasTractor) for (const f of mine) if (f.crop !== null && !f.watered && tap()) water(s, ctx, f.id);
   // troughs
   for (const b of s.buildings) {
     if (!s.animals.some((a) => a.buildingId === b.id)) continue;
@@ -169,7 +206,7 @@ function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number; seen: Map<string
       }
     }
     for (const item of feeds) {
-      if (b.trough < 5 && s.storage[item] > 0) fillTrough(s, ctx, b.id, item, 10);
+      if (!tended.has(b.id) && b.trough < 5 && s.storage[item] > 0) fillTrough(s, ctx, b.id, item, 10);
     }
   }
   // sell surplus
@@ -251,7 +288,7 @@ function main(): void {
     if (!busy) bud.taps = Math.min(taps, bud.taps + taps / 60); // no tap accrual during a mini-game run
     if (HORSES) horseStep(s, ctx, bud);
     if (!busy) cheapScan(s, ctx, bud);
-    if (i % 10 === 0) buyStep(s, ctx);
+    if (i % 10 === 0) { buyStep(s, ctx); workerStep(s, ctx); }
     tick(s, ctx, 1000);
     ctx.events.length = 0;
     const min = Math.round((s.timeMs / 60000) * 10) / 10;
@@ -264,6 +301,7 @@ function main(): void {
   for (let l = 2; l <= MAX_LEVEL; l++) console.log(`${String(l).padStart(5)} | ${reached[l - 1] ?? 'not reached'}`);
   console.log(`5th field at min ${fifthField}, first coop at min ${firstCoop}`);
   console.log(`horse: trainings ${trainings}, competitions ${competitions}, trophies ${s.trophies.length}, feed bought ${feedBought} for ${feedSpent} coins`);
+  console.log(`workers: hired ${hired}, renewed ${renewed}, now ${s.workers.length}, barracks ${s.buildings.some((b) => b.kind === 'barracks')}`);
   console.log(`coins ${s.coins}, level ${s.level}, fields ${s.fields.length}, animals ${s.animals.length}, parcels ${s.parcels.filter(Boolean).length}, tractor ${s.hasTractor}`);
 }
 main();
