@@ -62,15 +62,23 @@ function mountUi(scene: FarmScene): void {
   if (params.debug) {
     // debug only: open the jump mini-game for a horse (first adult horse by default); results land in lastJump
     const dbg: Record<string, unknown> = { controller, scene, game, music, idealTakeoffX };
-    dbg.jump = (horseId?: string, mode: JumpMode = 'training', seed?: number) => {
+    // `retries` > 0 relaunches straight from onFinish (checks the exit contract: farm restored first)
+    dbg.jumpLaunches = 0;
+    const jump = (horseId?: string, mode: JumpMode = 'training', seed?: number, retries = 0): void => {
       const id = horseId ?? controller.state.animals.find((a) => a.species === 'horse' && a.youngMsLeft <= 0)?.id ?? '';
       dbg.lastJump = null;
+      dbg.jumpLaunches = (dbg.jumpLaunches as number) + 1;
       launchJump(scene, {
         horseId: id, mode, seed,
-        onFinish: (clean) => { dbg.lastJump = { finished: true, clean }; },
-        onCancel: () => { dbg.lastJump = { finished: false }; },
+        onFinish: (clean) => {
+          dbg.lastJump = { finished: true, clean, paused: controller.paused, ui: document.getElementById('ui')?.style.visibility };
+          dbg.jumpLog = [...((dbg.jumpLog as unknown[]) ?? []), dbg.lastJump];
+          if (retries > 0) jump(id, mode, seed, retries - 1);
+        },
+        onCancel: () => { dbg.lastJump = { finished: false, paused: controller.paused }; },
       });
     };
+    dbg.jump = jump;
     dbg.jumpScene = () => game.scene.getScene(JUMP_SCENE);
     (window as unknown as { __farma: unknown }).__farma = dbg;
   }

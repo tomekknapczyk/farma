@@ -142,6 +142,6 @@ export const T = {
     exit: 'Wyjdź',
     next: 'Dalej',
     result: (clean: number, of: number) => `Czyste skoki: ${clean}/${of}`,
-    progress: (n: number, of: number) => `${n}/${of}`,
+    clean: (n: number) => `✓ ${n}`,
   },
 };

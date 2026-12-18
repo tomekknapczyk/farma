@@ -19,8 +19,11 @@ const BODY_R = H.body.x1 + 1 - H.w / 2;
 /** Height of the body's lowest row above the ground (hoof row = 0). */
 const BODY_BOTTOM = H.hoofY - H.body.y1;
 
-/** Pole range of a fence relative to its centre x: [left, right) in px. */
-const poles = (kind: FenceKind): readonly [number, number] => [F[kind].poleX[0] - F[kind].w / 2, F[kind].poleX[1] + 1 - F[kind].w / 2];
+/** Pole range of each fence kind relative to its centre x: [left, right) in px (precomputed). */
+const POLES: Record<FenceKind, readonly [number, number]> = {
+  rail: [F.rail.poleX[0] - F.rail.w / 2, F.rail.poleX[1] + 1 - F.rail.w / 2],
+  oxer: [F.oxer.poleX[0] - F.oxer.w / 2, F.oxer.poleX[1] + 1 - F.oxer.w / 2],
+};
 /** Height of the top pole (its top edge) above the ground. */
 const fenceHeight = (kind: FenceKind): number => F[kind].h - F[kind].topY;
 
@@ -29,19 +32,19 @@ export const JUMP = {
   speed: { training: 60, competition: 69 },
   /** Jump peak (px) and air time (ms) at 0 stars, and what each star adds: higher and floatier = easier timing. */
   peak0: 17, peakPerStar: 1,
-  airMs0: 1000, airMsPerStar: 40,
+  airMs0: 1150, airMsPerStar: 60,
   /** Ground run before the first fence and after the last one (s). */
   leadInS: 2.5, runOutS: 1.5,
   /** Time between fences (s): base + random 0..jitter (per seed). */
   gapS: 3.0, gapJitterS: 0.8,
   /** Fairness: after landing a jump there is at least this long to react before the next take-off. */
   reactionS: 0.7,
-  /** Chance of an oxer (wider, so a shorter window); the first fence is always a rail. */
-  oxerChance: 0.35,
+  /** Chance of an oxer (wider, so a shorter window) per mode; the first fence is always a rail. */
+  oxerChance: { training: 0.2, competition: 0.35 },
   /** Distance (px) the horse's body overlaps a fence's poles: body width + pole width. */
   overlapPx: {
-    rail: (BODY_R - BODY_L) + (poles('rail')[1] - poles('rail')[0]),
-    oxer: (BODY_R - BODY_L) + (poles('oxer')[1] - poles('oxer')[0]),
+    rail: (BODY_R - BODY_L) + (POLES.rail[1] - POLES.rail[0]),
+    oxer: (BODY_R - BODY_L) + (POLES.oxer[1] - POLES.oxer[0]),
   },
   /** Physics substep (ms): any dt is split, so a long frame never tunnels through a fence. */
   substepMs: 8,
@@ -87,7 +90,9 @@ export function jumpParams(stars: number): { peak: number; airMs: number; v0: nu
   return { peak, airMs, v0: (4 * peak) / t, g: (8 * peak) / (t * t) };
 }
 
-export function createRun(opts: { fences: number; speed: number; stars: number; seed: number }): Run {
+/** `oxerChance` defaults to the competition chance; the scene passes JUMP.oxerChance[mode]. */
+export function createRun(opts: { fences: number; speed: number; stars: number; seed: number; oxerChance?: number }): Run {
+  const oxerChance = opts.oxerChance ?? JUMP.oxerChance.competition;
   const rng = createRng(opts.seed);
   const p = jumpParams(opts.stars);
   const fences: JumpFence[] = [];
@@ -96,7 +101,7 @@ export function createRun(opts: { fences: number; speed: number; stars: number; 
   let x = Math.round(opts.speed * JUMP.leadInS);
   for (let i = 0; i < opts.fences; i++) {
     if (i > 0) x += Math.ceil(Math.max(minGap, opts.speed * (JUMP.gapS + rng.next() * JUMP.gapJitterS)));
-    const kind: FenceKind = i > 0 && rng.next() < JUMP.oxerChance ? 'oxer' : 'rail';
+    const kind: FenceKind = i > 0 && rng.next() < oxerChance ? 'oxer' : 'rail';
     fences.push({ x, height: fenceHeight(kind), kind, hit: false, passed: false });
   }
   return {
@@ -133,7 +138,8 @@ export function stepRun(run: Run, dtMs: number, jumpPressed: boolean): void {
 function checkFence(run: Run): void {
   const f = run.fences[run.next];
   if (!f) return;
-  const [pl, pr] = poles(f.kind);
+  const pl = POLES[f.kind][0];
+  const pr = POLES[f.kind][1];
   const bodyL = run.x + BODY_L;
   const bodyR = run.x + BODY_R;
   if (!f.hit && bodyR > f.x + pl && bodyL < f.x + pr && run.horseY + BODY_BOTTOM < f.height) f.hit = true;
@@ -150,7 +156,7 @@ function checkFence(run: Run): void {
  */
 export function idealTakeoffX(run: Run, i: number): number {
   const f = run.fences[i];
-  const [pl, pr] = poles(f.kind);
+  const [pl, pr] = POLES[f.kind];
   const overlapCentre = f.x + (pl + pr) / 2 - (BODY_L + BODY_R) / 2;
   const airS = (2 * run.v0) / run.g;
   return overlapCentre - (run.speed * airS) / 2;

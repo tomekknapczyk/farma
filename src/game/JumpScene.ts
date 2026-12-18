@@ -5,6 +5,10 @@
  * still. Tap anywhere (or Space / ↑) = jump; „Wyjdź” = onCancel (nothing consumed); at the end a result
  * card „Czyste skoki: N/M” with „Dalej” = onFinish(clean). Physics lives in ./jump/physics (pure).
  *
+ * Exit contract (./jump/session): close() only records the outcome and stops the scene; on SHUTDOWN the
+ * farm is restored first and then exactly one callback runs (an external stop or an error = onCancel),
+ * so a callback may launch the next run at once.
+ *
  * Two cameras: the main camera is zoomed onto the 320×120 side-view world, the UI camera draws text
  * and buttons in CSS px (so buttons stay ≥ 48 px). Everything is created in create(); update() only
  * moves existing objects (no per-frame allocation).
@@ -17,7 +21,8 @@ import { getSeasonInfo } from '../core/seasons';
 import type { Animal } from '../core/types';
 import { T } from '../ui/copy';
 import type { GameController } from './controller';
-import { createRun, JUMP, stepRun, type Run } from './jump/physics';
+import { createRun, idealTakeoffX, JUMP, stepRun, type Run } from './jump/physics';
+import { JumpSession, TapArm, type JumpOutcome } from './jump/session';
 import { gearLayers } from './render/animalArt';
 
 export type JumpMode = 'training' | 'competition';
@@ -46,8 +51,14 @@ const HORSE = SIDE_VIEW.horse;
 const PIVOT_DY = HORSE.h / 2;
 /** Horse sits at this fraction of the visible width from the left: fences come from the right. */
 const HORSE_SCREEN_X = 0.3;
-/** Wanted visible world width (px): fences ~2.2 s ahead at training speed (iPad portrait zoom 4, landscape 5). */
-const VIEW_W = 180;
+/** Wanted visible world width (px): fences ~2 s ahead at training speed (iPad 1024×768: zoom 6, portrait 4). */
+const VIEW_W = 170;
+/** „Dalej” ignores taps this long after the result card appears (a spam-tapping child must see it). */
+const RESULT_LOCK_MS = 700;
+/** Take-off markers on the ground for horses with at most this many stars. */
+const MARKER_MAX_STARS = 1;
+/** Marker under the front hooves at the ideal take-off (front hoof centre relative to the horse centre). */
+const FRONT_HOOF_DX = Math.round((HORSE.frontHoofX[0] + HORSE.frontHoofX[1]) / 2 - HORSE.w / 2);
 const MAX_TILT_DEG = 12;
 const MAX_FRAME_MS = 50;
 const BTN_H = 56;
@@ -60,11 +71,15 @@ export class JumpScene extends Phaser.Scene {
   private data_!: JumpData;
   private horse: Animal | undefined;
   /** Public for the debug autoplay (window.__farma) only. */
-  run!: Run;
+  run: Run | null = null;
   phase: Phase = 'ready';
-  private closing = false;
+  private session: JumpSession | null = null;
   private hiddenPause = false;
   private skipFrame = false;
+  private pending = false;
+  private exitArm = new TapArm();
+  private nextArm = new TapArm();
+  private nextLit = true;
 
   private uiCam!: Phaser.Cameras.Scene2D.Camera;
   private world: Phaser.GameObjects.GameObject[] = [];
@@ -79,13 +94,15 @@ export class JumpScene extends Phaser.Scene {
   private fenceImgs: Phaser.GameObjects.Image[] = [];
   private fenceDownKeys: string[] = [];
   private fenceShownDown: boolean[] = [];
-  private shownPassed = -1;
+  private shownNext = -1;
+  private shownClean = -1;
 
   private nameText!: Phaser.GameObjects.Text;
   private progressText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
   private exitBtn!: Phaser.GameObjects.Container;
   private result!: Phaser.GameObjects.Container;
+  private nextBtn!: Phaser.GameObjects.Container;
   private resultText!: Phaser.GameObjects.Text;
 
   constructor(private controller: GameController) {
@@ -95,16 +112,22 @@ export class JumpScene extends Phaser.Scene {
   init(data: JumpData): void {
     this.data_ = data;
     this.phase = 'ready';
-    this.closing = false;
+    this.run = null;
+    this.session = null;
     this.hiddenPause = document.visibilityState === 'hidden';
     this.skipFrame = false;
+    this.pending = false;
+    this.exitArm = new TapArm();
+    this.nextArm = new TapArm();
+    this.nextLit = true;
     this.world = [];
     this.ui = [];
     this.bgTiles = [];
     this.gearImgs = [];
     this.fenceImgs = [];
     this.fenceShownDown = [];
-    this.shownPassed = -1;
+    this.shownNext = -1;
+    this.shownClean = -1;
     const a = this.controller.state.animals.find((v) => v.id === data.horseId);
     this.horse = a && a.species === 'horse' && a.youngMsLeft <= 0 ? a : undefined;
   }
@@ -112,20 +135,34 @@ export class JumpScene extends Phaser.Scene {
   create(): void {
     // the farm stands still underneath (spec 4.3): no update, no render, no input; farm time paused
     this.scene.bringToTop();
-    if (this.scene.isActive(FARM_SCENE)) this.scene.sleep(FARM_SCENE);
-    this.controller.paused = true;
-    setFarmUiHidden(true);
-    document.addEventListener('visibilitychange', this.onVisibility);
+    this.session = new JumpSession({
+      pauseFarm: (paused) => {
+        this.controller.paused = paused;
+        if (paused && this.scene.isActive(FARM_SCENE)) this.scene.sleep(FARM_SCENE);
+        if (!paused && this.scene.isSleeping(FARM_SCENE)) this.scene.wake(FARM_SCENE);
+      },
+      setFarmUiHidden,
+    }, this.data_);
+    this.session.open();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
+    try {
+      this.build();
+    } catch (e) {
+      console.error(e); // never leave the farm frozen
+      this.close('cancel');
+    }
+  }
 
+  private build(): void {
+    document.addEventListener('visibilitychange', this.onVisibility);
     const horse = this.horse;
-    if (!horse) { this.close(); return; }
+    if (!horse) { this.close('cancel'); return; }
     const mode = this.data_.mode;
     const fences = mode === 'competition' ? COMPETITION.fences : TRAINING.fences;
     const seed = this.data_.seed ?? (Math.random() * 2 ** 32) | 0;
-    this.run = createRun({ fences, speed: JUMP.speed[mode], stars: starsOf(horse), seed });
+    this.run = createRun({ fences, speed: JUMP.speed[mode], stars: starsOf(horse), seed, oxerChance: JUMP.oxerChance[mode] });
 
-    this.createWorld(horse);
+    this.createWorld(horse, this.run);
     this.createUi(horse);
     this.uiCam = this.cameras.add(0, 0, this.scale.width, this.scale.height, false, 'jump-ui');
     this.cameras.main.ignore(this.ui);
@@ -141,17 +178,26 @@ export class JumpScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------------------------------------
 
-  private createWorld(horse: Animal): void {
+  private createWorld(horse: Animal, run: Run): void {
     const season = getSeasonInfo(this.controller.state.timeMs).season;
     this.bgKey = BG.key(season);
     const sky = this.textures.getPixel(0, 0, this.bgKey);
     const soil = this.textures.getPixel(0, BG.h - 1, this.bgKey);
     if (sky) this.cameras.main.setBackgroundColor(sky.color);
     // soil below the 120 px band, for tall (portrait) screens
-    const fill = this.add.rectangle(-2000, BG.h, this.run.endX + 6000, 4000, soil ? soil.color : 0x8f563b).setOrigin(0, 0);
+    const fill = this.add.rectangle(-2000, BG.h, run.endX + 6000, 4000, soil ? soil.color : 0x8f563b).setOrigin(0, 0);
     this.world.push(fill);
 
-    this.run.fences.forEach((f, i) => {
+    // faint take-off marks for beginners (0–1 stars): where the front hooves are at the ideal moment
+    if (run.stars <= MARKER_MAX_STARS) {
+      run.fences.forEach((_f, i) => {
+        const m = this.add.rectangle(Math.round(idealTakeoffX(run, i)) + FRONT_HOOF_DX, BG.groundY + 1, 6, 2, 0xffffff, 0.45)
+          .setOrigin(0.5, 0).setDepth(1);
+        this.world.push(m);
+      });
+    }
+
+    run.fences.forEach((f, i) => {
       const img = this.add.image(f.x, BG.groundY, SIDE_VIEW.fence.key(f.kind)).setOrigin(0.5, 1).setDepth(2);
       this.fenceImgs[i] = img;
       this.fenceDownKeys[i] = SIDE_VIEW.fence.key(f.kind, true);
@@ -183,28 +229,33 @@ export class JumpScene extends Phaser.Scene {
     this.nameText = text(28).setOrigin(0.5, 0).setText(horse.name ?? T.breed[horse.breed ?? 'pony']);
     this.progressText = text(24).setOrigin(0, 0);
     this.hintText = text(30, COL.yellow).setOrigin(0.5, 0.5).setText(T.jump.start);
-    this.exitBtn = this.button(T.jump.exit, 140, COL.brownD, () => this.close('cancel'));
+    this.exitBtn = this.button(T.jump.exit, 140, COL.brownD, this.exitArm, () => this.close('cancel'));
     const panelW = 360;
     const panelH = 200;
     const panel = this.add.rectangle(0, 0, panelW, panelH, COL.sand).setStrokeStyle(4, COL.nightN);
     this.resultText = this.add.text(0, -40, '', {
       fontFamily: FONT, fontStyle: 'bold', fontSize: '32px', color: COL.night,
     }).setOrigin(0.5, 0.5);
-    const next = this.button(T.jump.next, 180, COL.green, () => this.close('finish'));
-    next.setPosition(0, 45);
-    this.result = this.add.container(0, 0, [panel, this.resultText, next]).setVisible(false).setDepth(10);
+    this.nextBtn = this.button(T.jump.next, 180, COL.green, this.nextArm, () => this.close('finish'));
+    this.nextBtn.setPosition(0, 45);
+    this.result = this.add.container(0, 0, [panel, this.resultText, this.nextBtn]).setVisible(false).setDepth(10);
     this.ui.push(this.nameText, this.progressText, this.hintText, this.exitBtn, this.result);
   }
 
-  /** A pill button in UI-camera (CSS) px, ≥ 48 px tall. Taps on it never count as a jump. */
-  private button(label: string, w: number, fill: number, onTap: () => void): Phaser.GameObjects.Container {
+  /**
+   * A pill button in UI-camera (CSS) px, ≥ 48 px tall. Taps on it never count as a jump. It fires on
+   * pointer-up only if the pointer also went down on it (TapArm), so a jump tap never triggers it.
+   */
+  private button(label: string, w: number, fill: number, arm: TapArm, onTap: () => void): Phaser.GameObjects.Container {
     const bg = this.add.rectangle(0, 0, w, BTN_H, fill).setStrokeStyle(4, COL.nightN);
     const t = this.add.text(0, 0, label, {
       fontFamily: FONT, fontStyle: 'bold', fontSize: '26px', color: COL.white, stroke: COL.night, strokeThickness: 4,
     }).setOrigin(0.5, 0.5);
     const c = this.add.container(0, 0, [bg, t]).setSize(w, BTN_H).setDepth(11);
     c.setInteractive({ useHandCursor: true });
-    c.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onTap);
+    c.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => arm.down(this.time.now));
+    c.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => arm.disarm());
+    c.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => { if (arm.up(this.time.now)) onTap(); });
     return c;
   }
 
@@ -238,14 +289,20 @@ export class JumpScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (this.closing || !this.run || this.hiddenPause) return;
     if (this.skipFrame) { this.skipFrame = false; return; }
+    if (this.phase === 'done' && !this.nextLit && this.nextArm.enabled(this.time.now)) {
+      this.nextLit = true;
+      this.nextBtn.setAlpha(1);
+    }
     if (this.phase !== 'run') return;
     stepRun(this.run, Math.min(delta, MAX_FRAME_MS), this.pending);
     this.pending = false;
-    if (this.run.finished) this.showResult();
+    if (this.run.finished) this.showResult(this.run);
     this.drawRun();
   }
 
-  private pending = false;
+  private get closing(): boolean {
+    return !this.session || this.session.closing;
+  }
 
   /** A tap or key: start the run, or jump (applied on the next update). */
   press(): void {
@@ -296,18 +353,25 @@ export class JumpScene extends Phaser.Scene {
         this.fenceImgs[i].setTexture(this.fenceDownKeys[i]);
       }
     }
-    if (run.next !== this.shownPassed) {
-      this.shownPassed = run.next;
-      this.progressText.setText(T.jump.progress(run.next, run.fences.length));
+    if (run.clean !== this.shownClean) {
+      this.shownClean = run.clean;
+      this.progressText.setText(T.jump.clean(run.clean));
+    }
+    if (run.next !== this.shownNext) {
+      this.shownNext = run.next;
       if (run.next > 0) this.hintText.setVisible(false);
     }
   }
 
-  private showResult(): void {
+  private showResult(run: Run): void {
     this.phase = 'done';
-    this.resultText.setText(T.jump.result(this.run.clean, this.run.fences.length));
+    this.resultText.setText(T.jump.result(run.clean, run.fences.length));
     this.result.setVisible(true);
     this.hintText.setVisible(false);
+    // dimmed and deaf for a moment, so a tap meant as a jump cannot dismiss the card unseen
+    this.nextArm.lockFor(this.time.now, RESULT_LOCK_MS);
+    this.nextLit = false;
+    this.nextBtn.setAlpha(0.5);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -322,15 +386,10 @@ export class JumpScene extends Phaser.Scene {
     }
   };
 
-  /** Leaves the mini-game; the callback runs after the scene has stopped and the farm is back. */
-  private close(how?: 'finish' | 'cancel'): void {
-    if (this.closing) return;
-    this.closing = true;
-    const data = this.data_;
-    const clean = this.run?.clean ?? 0;
+  /** Records the outcome and stops the scene; the callback runs from onShutdown (see JumpSession). */
+  private close(how: JumpOutcome): void {
+    if (!this.session || !this.session.end(how, this.run?.clean ?? 0)) return;
     this.scene.stop();
-    if (how === 'finish') data.onFinish(clean);
-    else data.onCancel();
   }
 
   private onShutdown(): void {
@@ -339,9 +398,8 @@ export class JumpScene extends Phaser.Scene {
     this.input.off(Phaser.Input.Events.POINTER_DOWN, this.onPointerDown, this);
     this.input.keyboard?.off('keydown-SPACE', this.press, this);
     this.input.keyboard?.off('keydown-UP', this.press, this);
-    this.controller.paused = false;
-    if (this.scene.isSleeping(FARM_SCENE)) this.scene.wake(FARM_SCENE);
-    setFarmUiHidden(false);
+    // farm back (unpaused, awake, #ui shown), then exactly one callback
+    this.session?.shutdown();
   }
 }
 

@@ -19,18 +19,26 @@ function pressEach(run: Run, target: (i: number) => number): Run {
   });
 }
 
-/** Clean-jump window in ms for fence 0 of a one-fence run: sweep the press moment in 2 ms steps. */
-function windowMs(stars: number, seed: number): number {
-  const probe = train(stars, seed, 1);
-  const ideal = idealTakeoffX(probe, 0);
+/**
+ * Clean-jump window in ms for the last fence of a run (1 fence = a rail; 2 fences with oxerChance 1 =
+ * an oxer): sweep the press moment in 2 ms steps around the ideal one.
+ */
+function windowMs(stars: number, seed: number, kind: 'rail' | 'oxer' = 'rail', speed: number = JUMP.speed.training): number {
+  const make = () => kind === 'rail'
+    ? createRun({ fences: 1, speed, stars, seed })
+    : createRun({ fences: 2, speed, stars, seed, oxerChance: 1 });
+  const probe = make();
+  const i = probe.fences.length - 1;
+  expect(probe.fences[i].kind).toBe(kind);
+  const ideal = idealTakeoffX(probe, i);
   const startX = ideal - probe.speed * 1.2; // 1.2 s before the ideal moment ...
   let clean = 0;
   for (let k = 0; k < 1200; k++) { // ... to 1.2 s after it
-    const run = train(stars, seed, 1);
+    const run = make();
     let steps = 0;
     while (run.x < startX) stepRun(run, 2, false);
     while (!run.finished) { stepRun(run, 2, steps === k); steps++; }
-    clean += run.clean;
+    clean += run.fences[i].hit ? 0 : 1;
   }
   return clean * 2;
 }
@@ -93,12 +101,29 @@ describe('jump physics', () => {
     const p5 = jumpParams(5);
     expect(p5.peak).toBeGreaterThan(p0.peak);
     expect(p5.airMs).toBeGreaterThan(p0.airMs);
-    for (const seed of [1, 2, 3, 4]) {
-      const w0 = windowMs(0, seed);
-      const w5 = windowMs(5, seed);
-      expect(w0).toBeGreaterThanOrEqual(100); // playable at 0 stars
+    for (const kind of ['rail', 'oxer'] as const) {
+      const w0 = windowMs(0, 1, kind);
+      const w5 = windowMs(5, 1, kind);
       expect(w5).toBeGreaterThan(w0 * 1.5); // noticeably easier
     }
+  });
+
+  it('0 stars is playable for a child: rail window >= 450 ms, oxer >= 330 ms (training speed)', () => {
+    for (const seed of [1, 2, 3]) {
+      expect(windowMs(0, seed, 'rail')).toBeGreaterThanOrEqual(450);
+      expect(windowMs(0, seed, 'oxer')).toBeGreaterThanOrEqual(330);
+    }
+  });
+
+  it('training has fewer oxers than a competition; oxerChance 0 = rails only', () => {
+    expect(JUMP.oxerChance.training).toBeLessThan(JUMP.oxerChance.competition);
+    const oxers = (chance: number) => {
+      let n = 0;
+      for (let seed = 0; seed < 300; seed++) n += createRun({ fences: 8, speed: 60, stars: 0, seed, oxerChance: chance }).fences.filter((f) => f.kind === 'oxer').length;
+      return n;
+    };
+    expect(oxers(0)).toBe(0);
+    expect(oxers(JUMP.oxerChance.training)).toBeLessThan(oxers(JUMP.oxerChance.competition));
   });
 
   it('is deterministic per seed; layouts differ between seeds', () => {
