@@ -143,10 +143,16 @@ const REPAIR_HAPPINESS = 2;
  * so a surrogate pair is never split). Hearts: non-finite -> 2, else clamped to 0..MAX_HEARTS. Outfit: not an object
  * -> empty; a slot holding unknown or wrong-slot gear -> null.
  */
+/** Cuts a stored name to NAME_STORE_MAX code points (never splits a surrogate pair). */
+function capName(name: string): string {
+  const cps = [...name];
+  return cps.length > NAME_STORE_MAX ? cps.slice(0, NAME_STORE_MAX).join('') : name;
+}
+
 function repairHorse(a: Record<string, unknown>): void {
   const id = a.id as string;
   if (!isStr(a.name) || a.name.trim() === '') a.name = defaultHorseName(id);
-  else if ([...(a.name as string)].length > NAME_STORE_MAX) a.name = [...(a.name as string)].slice(0, NAME_STORE_MAX).join('');
+  else a.name = capName(a.name as string);
   if (!isNum(a.happiness)) a.happiness = REPAIR_HAPPINESS;
   else a.happiness = Math.min(MAX_HEARTS, Math.max(0, a.happiness));
   if (!isObj(a.outfit)) a.outfit = emptyOutfit();
@@ -164,7 +170,7 @@ function validHorseV3(a: Record<string, unknown>): boolean {
 
 function validTrophy(t: unknown): boolean {
   return isObj(t) && isStr(t.id) && isNum(t.year) && oneOf(t.season, SEASONS) && isNum(t.place)
-    && Number.isInteger(t.place) && t.place >= 1 && isStr(t.horseName);
+    && Number.isInteger(t.place) && t.place >= 1;
 }
 
 function validCompetition(c: unknown): boolean {
@@ -196,7 +202,11 @@ export function deserialize(json: string): GameState | null {
   }
   if (!isObj(o.rosettes) || !ROSETTES.every((k) => nonNeg((o.rosettes as Record<string, unknown>)[k]))) return null;
   if (!Array.isArray(o.trophies) || !o.trophies.every(validTrophy)) return null;
-  if (!Array.isArray(o.ownedGear) || !o.ownedGear.every((g) => isStr(g) && hasGear(g))) return null;
+  // cosmetic, repaired instead of rejected: trophy horse name -> '?' when not a string, capped like horse names
+  for (const t of o.trophies as Record<string, unknown>[]) t.horseName = isStr(t.horseName) ? capName(t.horseName) : '?';
+  // gear the game no longer knows is dropped; the rest is kept
+  if (!Array.isArray(o.ownedGear)) return null;
+  o.ownedGear = o.ownedGear.filter((g) => isStr(g) && hasGear(g));
   if (!validCompetition(o.competition)) return null;
   return o as unknown as GameState;
 }

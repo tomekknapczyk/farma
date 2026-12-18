@@ -210,8 +210,6 @@ describe('deserialize: enum and reference checks', () => {
     ['trophies not an array', (o: any) => { o.trophies = null; }],
     ['trophy place 0', (o: any) => { o.trophies[0].place = 0; }],
     ['trophy with unknown season', (o: any) => { o.trophies[0].season = 'monsoon'; }],
-    ['trophy without horse name', (o: any) => { delete o.trophies[0].horseName; }],
-    ['unknown owned gear', (o: any) => { o.ownedGear = ['crown-gold']; }],
     ['ownedGear missing', (o: any) => { delete o.ownedGear; }],
     ['competition with unknown season', (o: any) => { o.competition.season = 'monsoon'; }],
     ['competition done not boolean', (o: any) => { o.competition.done = 'yes'; }],
@@ -271,6 +269,27 @@ describe('cosmetic horse fields are repaired, never discard the farm', () => {
     const want = richState();
     want.animals[0].name = defaultHorseName('a11');
     expect(r).toEqual(want);
+  });
+  it('unknown gear ids are dropped from ownedGear, the rest kept, the farm loads', () => {
+    const r = deserialize(broken((o) => { o.ownedGear = ['crown-gold', 'blanket-red', 7, null, 'ribbon-pink']; }))!;
+    expect(r).not.toBeNull();
+    expect(r.ownedGear).toEqual(['blanket-red', 'ribbon-pink']);
+    expect({ ...r, ownedGear: richState().ownedGear }).toEqual(richState());
+  });
+  it('a trophy horse name that is not a string becomes ?, a long one is capped at 64 code points', () => {
+    for (const fn of [(o: any) => { delete o.trophies[0].horseName; }, (o: any) => { o.trophies[0].horseName = 5; }]) {
+      const r = deserialize(broken(fn))!;
+      expect(r).not.toBeNull();
+      expect(r.trophies[0]).toEqual({ ...richState().trophies[0], horseName: '?' });
+    }
+    expect(deserialize(broken((o) => { o.trophies[0].horseName = '🐴'.repeat(100); }))!.trophies[0].horseName)
+      .toBe('🐴'.repeat(64));
+  });
+  it('trophies with structurally bad year/season/place are still rejected', () => {
+    expect(deserialize(broken((o) => { o.trophies[0].year = 'x'; }))).toBeNull();
+    expect(deserialize(broken((o) => { o.trophies[0].season = 'monsoon'; }))).toBeNull();
+    expect(deserialize(broken((o) => { o.trophies[0].place = 0; }))).toBeNull();
+    expect(deserialize(broken((o) => { o.ownedGear = 'all'; }))).toBeNull();
   });
   it('still rejects structural horse corruption', () => {
     expect(deserialize(broken((o) => { o.animals[0].skill = -1; }))).toBeNull();
