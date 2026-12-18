@@ -18,7 +18,7 @@
 // season (1 tap, 10/12 clean, busy 30 s). When a trough is empty and storage has none of its feed, 10 units are bought on
 // the market (free of taps) - the coins spent are reported. Tuned 2026-12-18 (see spec section 7).
 // Note: seeds barely differ, only weather and sickness are random.
-import { BUILDINGS, CROPS, KEEPER_SPECIES, WORKERS, FIELD_COST, HARVESTER, MAP_SIZE, MAX_LEVEL, PARCEL_SIZE, PROCESSORS, SPECIES, TRACTOR, parcelCost } from '../src/core/config';
+import { BUILDINGS, CROPS, KEEPER_SPECIES, WORKERS, FIELD_COST, HARVESTER, SKILL_STARS, TRAIN, MAP_SIZE, MAX_LEVEL, PARCEL_SIZE, PROCESSORS, SPECIES, TRACTOR, parcelCost } from '../src/core/config';
 import { buildBuilding, buyAnimal, callVet, capacity, collectProduct, fillTrough, upgradeBuilding } from '../src/core/animals';
 import { buildField, canPlantNow, harvest, isReady, plant, water } from '../src/core/crops';
 import { isUnlocked, sell } from '../src/core/economy';
@@ -46,14 +46,16 @@ function arg(name: string, def: number): number {
 const FEED_STOCK = 10;
 // buyfeed 1 = only when the crop cannot be planted now (the winter emergency), 2 = whenever a trough is empty (ablation)
 const BUY_FEED = arg('buyfeed', 1), BUY_FEED_ON = BUY_FEED >= 1, HORSES = arg('horses', 1) === 1; // ablation switches
-const TRAIN_CLEAN = 6, TRAIN_MAX = 8, COMPETE_CLEAN = 10, RUN_MS = 30000; // v3c: Task 6 picks a training kind (score ~75% of max)
+const COMPETE_CLEAN = 10, RUN_MS = 30000; // v3c: a training picks a random kind, score ~75% of its max
 let feedSpent = 0, feedBought = 0, trainings = 0, competitions = 0;
-let busy: { until: number; kind: 'train' | 'compete'; horseId: string; clean: number } | null = null;
+let busy: { until: number; kind: 'train' | 'compete'; horseId: string; clean: number; max?: number } | null = null;
+const kindRng = createRng(7); // separate stream: the choice of kind does not disturb weather/sickness
+const TRAIN_KINDS = Object.keys(TRAIN.base) as (keyof typeof TRAIN.base)[];
 
 function horseStep(s: GameState, ctx: Ctx, bud: { taps: number }): void {
   if (busy) {
     if (s.timeMs < busy.until) return;
-    if (busy.kind === 'train') { if (finishTraining(s, ctx, busy.horseId, busy.clean, TRAIN_MAX).ok) trainings++; }
+    if (busy.kind === 'train') { if (finishTraining(s, ctx, busy.horseId, busy.clean, busy.max ?? 8).ok) trainings++; }
     else if (finishCompetition(s, ctx, busy.horseId, busy.clean).ok) competitions++;
     busy = null;
   }
@@ -71,7 +73,10 @@ function horseStep(s: GameState, ctx: Ctx, bud: { taps: number }): void {
     if (startCompetition(s, ctx, best.id).ok) { tap(); busy = { until: s.timeMs + RUN_MS, kind: 'compete', horseId: best.id, clean: COMPETE_CLEAN }; return; }
   }
   for (const h of adults) {
-    if (canTrain(s, h.id).ok && tap()) { busy = { until: s.timeMs + RUN_MS, kind: 'train', horseId: h.id, clean: TRAIN_CLEAN }; return; }
+    const kind = TRAIN_KINDS[Math.floor(kindRng.next() * TRAIN_KINDS.length)];
+    const stars = SKILL_STARS.filter((v) => (h.skill ?? 0) >= v).length - 1;
+    const max = TRAIN.base[kind] + stars;
+    if (canTrain(s, h.id).ok && tap()) { busy = { until: s.timeMs + RUN_MS, kind: 'train', horseId: h.id, clean: Math.round(0.75 * max), max }; return; }
   }
 }
 const CROP_IDS = Object.keys(CROPS) as CropId[];

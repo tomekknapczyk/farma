@@ -84,5 +84,18 @@ Chorągiewki slalomu (czerwona/niebieska ze strzałką, chwiejąca się), przesz
 ## 6. Tempo
 XP za trening = punkty 0–8 jak dotąd, więc tempo bez zmian. Weterynarz z kasy to wydatek, nie XP. Symulacja z v3b: czasy lvl 10/15 nie krótsze niż 90% v3b (≥ 531 / ≥ 1041 min).
 
+**Wynik symulacji (Task 6, 20 h, seedy 1–3, bot losuje rodzaj treningu, wynik ~75% maks; stałe bez zmian).** Minuty gry:
+
+| Pracownicy | Seed | lvl 2 | lvl 3 | lvl 6 | lvl 8 | lvl 10 | lvl 15 |
+|---|---|---|---|---|---|---|---|
+| włączeni | 1 | 6 | 15 | 102.7 | 287.5 | 578.1 | 1192.2 |
+| włączeni | 2 | 6 | 15 | 102.6 | 292 | 583.9 | 1195 |
+| włączeni | 3 | 6 | 15 | 102.3 | 288.9 | 570.8 | 1184.8 |
+| wyłączeni (`--workers 0`) | 1 | 6 | 15 | 102.7 | 287.5 | 562.4 | 1109 |
+| wyłączeni | 2 | 6 | 15 | 102.6 | 292 | 567.4 | 1104.5 |
+| wyłączeni | 3 | 6 | 15 | 102.3 | 288.9 | 560 | 1116.8 |
+
+Cel (≥ 531 / ≥ 1041) spełniony w obu wariantach. Wariant z pracownikami (570–584 / 1185–1195) vs v3b (590–598 / 1157–1169): lvl 10 ok. 2–4% wolniej, lvl 15 ok. 2% szybciej.
+
 ## 7. Wdrożenie
 Gałąź `feat/farma-v3c`; test na iPadzie (Safari, sieć domowa); na `main` po recenzji całości, teście migracji i „Zapisz kopię”.
