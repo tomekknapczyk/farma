@@ -85,6 +85,21 @@ describe('barracks panel', () => {
     t.c.dispose();
   });
 
+  it('the miller card names the input that is actually missing (mill or dairy)', () => {
+    const t = setup(11);
+    t.c.state.buildings.push({ id: 'da', kind: 'dairy', x: 18, y: 14, upgraded: false, trough: 0, proc: { queued: 0, progressMs: 0, ready: 0 } });
+    t.addWorker({ need: 'input', job: { kind: 'miller' } });
+    const need = () => t.all('.worker-card')[0].querySelector('.worker-need')!.textContent;
+    t.c.state.storage.wheat = 10; t.c.state.storage.milk = 0;
+    openBarracksPanel(t.c, t.scene, 'bk');
+    expect(need()).toBe('Brak mleka');
+    closeModal();
+    t.c.state.storage.wheat = 0; t.c.state.storage.milk = 10;
+    openBarracksPanel(t.c, t.scene, 'bk');
+    expect(need()).toBe('Brak zboża');
+    t.c.dispose();
+  });
+
   it('seasons left round up', () => {
     const t = setup();
     t.addWorker({ contractUntilMs: t.c.state.timeMs + SEASON_MS + TRANSITION_MS + 1 });

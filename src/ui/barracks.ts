@@ -1,7 +1,7 @@
 /**
  * Barracks and hired workers (v3b spec 3-5): the barracks panel (worker cards, „Zatrudnij” with 3 candidates,
- * „Zostań na rok” / „Do widzenia” when a contract is over), the worker panel (3 job buttons -> a building from
- * the list, or for the farmer a crop and then fields picked on the map) and the „Pracuje tu” row for building panels.
+ * „Zostań na rok” / „Do widzenia” when a contract is over), the worker panel (5 job buttons: a keeper per species,
+ * the miller (mill and dairy) or the farmer, who gets a crop and then fields picked on the map) and the „Pracuje tu” row for building panels.
  */
 import { CROPS, KEEPER_SPECIES, SEASON_MS, SPECIES, TRANSITION_MS, WORKERS } from '../core/config';
 import { getSeasonInfo } from '../core/seasons';
@@ -9,7 +9,7 @@ import type {
   ActionResult, BuildingKind, CropId, GameState, KeeperSpecies, Worker, WorkerCandidate, WorkerJob, WorkerNeed,
 } from '../core/types';
 import {
-  assignJob, contractLeftMs, dismissWorker, hireCandidates, hireWorker, jobBuildings, renewWorker, workerAt, workerSlots,
+  assignJob, contractLeftMs, dismissWorker, hireCandidates, hireWorker, jobBuildings, millerShortBuilding, renewWorker, workerAt, workerSlots,
 } from '../core/workers';
 import type { GameController } from '../game/controller';
 import type { FarmScene } from '../game/FarmScene';
@@ -70,8 +70,7 @@ function statusLines(s: GameState, w: Worker): HTMLElement[] {
 function needLine(s: GameState, w: Worker, need: WorkerNeed): HTMLElement {
   let word = T.worker.need[need];
   if (need === 'input' && w.job && w.job.kind !== 'farmer') {
-    // v3c: Task 2 — first mill/dairy of the job until the species job UI lands
-    const b = jobBuildings(s, w.job)[0];
+    const b = millerShortBuilding(s, w.job);
     word = (b && T.worker.input[b.kind]) ?? word;
   }
   return el('div', `worker-need need-${need}`, icon(`bubble-${need}`, 'need-icon'), el('span', '', word));

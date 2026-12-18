@@ -95,7 +95,7 @@ XP za trening = punkty 0–8 jak dotąd, więc tempo bez zmian. Weterynarz z kas
 | wyłączeni | 2 | 6 | 15 | 102.6 | 292 | 567.4 | 1104.5 |
 | wyłączeni | 3 | 6 | 15 | 102.3 | 288.9 | 560 | 1116.8 |
 
-Cel (≥ 531 / ≥ 1041) spełniony w obu wariantach. Wariant z pracownikami (570–584 / 1185–1195) vs v3b (590–598 / 1157–1169): lvl 10 ok. 2–4% wolniej, lvl 15 ok. 2% szybciej.
+Cel (≥ 531 / ≥ 1041) spełniony w obu wariantach. Wariant z pracownikami (570–584 / 1185–1195) vs v3b (590–598 / 1157–1169): lvl 10 ok. 2–4% szybciej, lvl 15 ok. 2% wolniej.
 
 ## 7. Wdrożenie
 Gałąź `feat/farma-v3c`; test na iPadzie (Safari, sieć domowa); na `main` po recenzji całości, teście migracji i „Zapisz kopię”.

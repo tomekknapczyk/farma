@@ -328,11 +328,20 @@ function millerRound(s: GameState, ctx: Ctx, b: Building): void {
   loadProcessor(s, ctx, b.id, PROCESSORS[b.kind as ProcessorKind].queueCap);
 }
 
+/** A mill/dairy with an empty queue and not enough input in storage (what blocks the miller). */
+function lacksInput(s: GameState, b: Building): boolean {
+  const def = PROCESSORS[b.kind as ProcessorKind];
+  return !!b.proc && b.proc.queued === 0 && s.storage[def.input] < def.inputQty;
+}
+
+/** The first mill/dairy of the miller's job that lacks input (null for other jobs or when none does). */
+export function millerShortBuilding(s: GameState, job: WorkerJob): Building | null {
+  if (job.kind !== 'miller') return null;
+  return jobBuildings(s, job).find((b) => lacksInput(s, b)) ?? null;
+}
+
 function millerNeed(s: GameState, list: Building[]): WorkerNeed | null {
-  return list.some((b) => {
-    const def = PROCESSORS[b.kind as ProcessorKind];
-    return b.proc && b.proc.queued === 0 && s.storage[def.input] < def.inputQty;
-  }) ? 'input' : null;
+  return list.some((b) => lacksInput(s, b)) ? 'input' : null;
 }
 
 type FieldTask = 'harvest' | 'sow' | 'water' | 'coins' | null;
