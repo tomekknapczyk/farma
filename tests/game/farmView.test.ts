@@ -221,6 +221,43 @@ describe('FarmView', () => {
       expect(view.pick(c.sx + 8 + 2, c.sy - 5)).toEqual({ kind: 'worker', id: 'w1' }); // slop
     });
 
+    describe('worker vs building taps (real sprite sizes: worker 12x20, building 64x64)', () => {
+      /** Coop at (4,4): its sprite covers world x -32..32, y 32..96; depth objectDepth(5,5). */
+      function setup(wx: number, wy: number) {
+        const { scene, objs } = fakeScene();
+        const view = new FarmView(scene);
+        const s = farmWith({ id: 'b9', kind: 'coop', x: 4, y: 4 });
+        s.workers.push(worker('w1', wx, wy));
+        view.refresh(s, 0);
+        for (const o of objs) {
+          if (o.texture.key.startsWith('worker-')) { o.width = 12; o.height = 20; }
+          if (o.texture.key.startsWith('bld-')) { o.width = 64; o.height = 64; }
+        }
+        return view;
+      }
+      const w1 = { kind: 'worker', id: 'w1' };
+      const b9 = { kind: 'building', id: 'b9' };
+
+      it('a worker hidden behind a building roof does not steal the tap', () => {
+        const view = setup(4, 3); // feet at (16, 64), drawn behind the coop
+        expect(view.pick(16, 56)).toEqual(b9);
+      });
+      it('a keeper in front of the building: a tap on its sprite picks the worker', () => {
+        const view = setup(5, 6); // feet at (-16, 96), sprite x -22..-10, y 76..96
+        expect(view.pick(-16, 86)).toEqual(w1);
+        expect(view.pick(-23, 86)).toEqual(w1); // within the 2 px sprite slop
+      });
+      it('a tap on the wall inside the worker slop box but outside its sprite picks the building', () => {
+        const view = setup(5, 6);
+        expect(view.pick(-5, 86)).toEqual(b9);
+        expect(view.pick(-16, 73)).toEqual(b9);
+      });
+      it('on open grass the full worker box still applies', () => {
+        const view = setup(5, 6);
+        expect(view.pick(-5, 98)).toEqual(w1); // below the building sprite, outside the worker sprite
+      });
+    });
+
     it('the worker tap target is at least 48 px at zoom 2 (24x24 world px), whatever the sprite size', () => {
       const { scene, objs } = fakeScene();
       const view = new FarmView(scene);

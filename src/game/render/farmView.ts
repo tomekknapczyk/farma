@@ -34,6 +34,8 @@ const TROUGH_FOOT_DY = 23; // trough bottom below the building's top corner
 const LOCK_HIT = { halfW: 14, top: 12, bottom: 22 };
 /** Worker hit box around the feet (world px): 26x27 = 52x54 screen px at zoom 2 (touch targets >= 48 px), over the 12x20 body. */
 const WORKER_HIT = { halfW: 13, top: 24, bottom: 3 };
+/** World px around the worker sprite that still count where the tap also hits a building pixel. */
+const WORKER_SPRITE_SLOP = 2;
 const LOCK_PRICE_DY = 13; // price line below the lock centre
 /**
  * Trees stand only on locked land and are dimmed a little so the owned land stays the focus.
@@ -249,7 +251,11 @@ export class FarmView {
     return this.goneAnimals.get(id) ?? null;
   }
 
-  /** Topmost animal (bounds + slop) or building (opaque sprite pixel) at a world point. */
+  /**
+   * Topmost animal (bounds + slop), worker or building (opaque sprite pixel) at a world point. A worker's full
+   * >= 48 px box applies over open ground; where a building pixel is hit too, the worker wins only when it is
+   * drawn in front of that building and the tap is on its own sprite (+ slop), so it never steals building taps.
+   */
   pick(wx: number, wy: number): ObjectTap | null {
     for (let p = this.locks.length - 1; p >= 0; p--) { // locks float above everything
       const { img } = this.locks[p];
@@ -258,11 +264,24 @@ export class FarmView {
         return { kind: 'lock', parcel: p };
       }
     }
+    let building: { id: string; depth: number } | null = null;
+    for (const [id, v] of this.buildings) {
+      const img = v.bld;
+      const px = Math.floor(wx - (img.x - img.width / 2));
+      const py = Math.floor(wy - (img.y - img.height));
+      if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue;
+      if (this.scene.textures.getPixelAlpha(px, py, img.texture.key) === 0) continue;
+      if (!building || img.depth > building.depth) building = { id, depth: img.depth };
+    }
     let best: { tap: ObjectTap; depth: number } | null = null;
     for (const [id, v] of this.workers) {
       const img = v.sprite;
       if (!img.visible) continue;
-      const inside = Math.abs(wx - img.x) <= WORKER_HIT.halfW && wy >= img.y - WORKER_HIT.top && wy <= img.y + WORKER_HIT.bottom;
+      let inside = Math.abs(wx - img.x) <= WORKER_HIT.halfW && wy >= img.y - WORKER_HIT.top && wy <= img.y + WORKER_HIT.bottom;
+      if (inside && building) {
+        inside = img.depth > building.depth && Math.abs(wx - img.x) <= img.width / 2 + WORKER_SPRITE_SLOP
+          && wy >= img.y - img.height - WORKER_SPRITE_SLOP && wy <= img.y + WORKER_SPRITE_SLOP;
+      }
       if (inside && (!best || img.depth > best.depth)) best = { tap: { kind: 'worker', id }, depth: img.depth };
     }
     for (const [id, v] of this.animals) {
@@ -273,15 +292,7 @@ export class FarmView {
       if (inside && (!best || img.depth > best.depth)) best = { tap: { kind: 'animal', id }, depth: img.depth };
     }
     if (best) return best.tap;
-    for (const [id, v] of this.buildings) {
-      const img = v.bld;
-      const px = Math.floor(wx - (img.x - img.width / 2));
-      const py = Math.floor(wy - (img.y - img.height));
-      if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue;
-      if (this.scene.textures.getPixelAlpha(px, py, img.texture.key) === 0) continue;
-      if (!best || img.depth > best.depth) best = { tap: { kind: 'building', id }, depth: img.depth };
-    }
-    return best?.tap ?? null;
+    return building ? { kind: 'building', id: building.id } : null;
   }
 
   private refreshGround(s: GameState, season: Season): void {
