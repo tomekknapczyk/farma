@@ -7,6 +7,7 @@ import type { GameController } from './controller';
 import { isoToScreen, nearestZoomIndex, placementAnchor, screenToIso, TILE_H, TILE_W, ZOOM_STEPS } from './iso';
 import { DEPTH, FarmView, type ObjectTap } from './render/farmView';
 import { toggleFieldPick } from './render/workerView';
+import { releaseStaleTouches } from './touchGuard';
 import { WeatherFx } from './render/weatherFx';
 
 export type Tool = 'hand' | 'plant' | 'water' | 'harvest' | 'tractor' | 'harvester';
@@ -369,12 +370,21 @@ export class FarmScene extends Phaser.Scene {
     const onTouchEnd = (e: TouchEvent) => {
       if (e.touches.length === 0) setTimeout(() => { if (this.pointers.size > 0) this.resetPointers(); }, 0);
     };
+    // A finger lifted from a DOM button that was re-rendered mid-press never reports its touchend to Phaser,
+    // which leaves that pointer down for good (the map then sees every new touch as a pinch). Capture phase:
+    // runs before Phaser's own touchstart handlers, so the new finger already finds the pointer free.
+    const onTouchStart = (e: TouchEvent) => {
+      const live = new Set(Array.from(e.touches, (t) => t.identifier));
+      for (const id of releaseStaleTouches(this.input.manager.pointers, live)) this.dropPointer(id);
+    };
     canvas.addEventListener('touchcancel', onCancel);
     canvas.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
     window.addEventListener('blur', onCancel);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       canvas.removeEventListener('touchcancel', onCancel);
       canvas.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchstart', onTouchStart, { capture: true });
       window.removeEventListener('blur', onCancel);
     });
     this.input.on(Phaser.Input.Events.POINTER_WHEEL,
@@ -405,6 +415,13 @@ export class FarmScene extends Phaser.Scene {
     this.pointers.clear();
     this.gesture = 'none';
     this.highlight.clear();
+  }
+
+  /** Forgets a pointer whose release was lost (see touchGuard), ending its gesture like a normal release would. */
+  private dropPointer(id: number): void {
+    if (!this.pointers.delete(id)) return;
+    if (this.gesture === 'pinch' && this.pointers.size < 2) { this.snapZoom(); this.gesture = 'ended'; }
+    if (this.pointers.size === 0) { this.gesture = 'none'; this.highlight.clear(); }
   }
 
   private onDown(p: Phaser.Input.Pointer): void {
