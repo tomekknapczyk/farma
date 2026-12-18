@@ -22,7 +22,9 @@ export function buildBuilding(s: GameState, ctx: Ctx, kind: BuildingKind, x: num
   const d = BUILDINGS[kind];
   if (!d) return { ok: false, reason: 'invalid' };
   if (!isUnlocked(s, { building: kind })) return { ok: false, reason: 'locked' };
-  if (kind === 'arena' && s.buildings.some((v) => v.kind === 'arena')) return { ok: false, reason: 'invalid' }; // one per farm
+  if ((kind === 'arena' || kind === 'barracks') && s.buildings.some((v) => v.kind === kind)) {
+    return { ok: false, reason: 'invalid' }; // one per farm
+  }
   if (!canPlace(s, x, y, 2, 2)) return { ok: false, reason: 'occupied' };
   if (!spend(s, d.cost)) return { ok: false, reason: 'no-money' };
   const b: Building = { id: newId(s, 'b'), kind, x, y, upgraded: false, trough: 0 };
@@ -59,6 +61,13 @@ export function buyAnimal(s: GameState, ctx: Ctx, species: 'chicken' | 'cow' | '
 }
 
 export function fillTrough(s: GameState, ctx: Ctx, buildingId: string, item: ItemId, qty: number): ActionResult {
+  return fillTroughBy(s, ctx, buildingId, item, qty, false);
+}
+
+/** fillTrough's rules; a worker (byWorker) earns no XP. */
+export function fillTroughBy(
+  s: GameState, ctx: Ctx, buildingId: string, item: ItemId, qty: number, byWorker: boolean,
+): ActionResult {
   const b = s.buildings.find((v) => v.id === buildingId);
   if (!b || !Number.isInteger(qty) || qty <= 0) return { ok: false, reason: 'invalid' };
   if (!(BUILDINGS[b.kind].feeds as ItemId[]).includes(item)) return { ok: false, reason: 'invalid' };
@@ -68,7 +77,7 @@ export function fillTrough(s: GameState, ctx: Ctx, buildingId: string, item: Ite
   if (k <= 0) return { ok: false, reason: 'full' };
   b.trough += k * feed;
   s.storage[item] -= k;
-  addXp(s, ctx, XP.feed);
+  if (!byWorker) addXp(s, ctx, XP.feed);
   return { ok: true, n: k };
 }
 
@@ -96,6 +105,11 @@ export function callVet(s: GameState, ctx: Ctx, animalId: string): ActionResult 
 }
 
 export function collectProduct(s: GameState, ctx: Ctx, animalId: string): ActionResult {
+  return collectProductBy(s, ctx, animalId, false);
+}
+
+/** collectProduct's rules; a worker (byWorker) earns no XP and its gain event has no xp. */
+export function collectProductBy(s: GameState, ctx: Ctx, animalId: string, byWorker: boolean): ActionResult {
   const a = s.animals.find((v) => v.id === animalId);
   if (!a) return { ok: false, reason: 'invalid' };
   const product = SPECIES[a.species].product;
@@ -103,8 +117,12 @@ export function collectProduct(s: GameState, ctx: Ctx, animalId: string): Action
   const b = s.buildings.find((v) => v.id === a.buildingId);
   a.productReady = false;
   s.storage[product] += 1;
-  ctx.events.push({ type: 'gain', x: b?.x ?? 0, y: b?.y ?? 0, item: product, qty: 1, xp: PRODUCTS[product].xp, animalId: a.id });
-  addXp(s, ctx, PRODUCTS[product].xp);
+  if (byWorker) {
+    ctx.events.push({ type: 'gain', x: b?.x ?? 0, y: b?.y ?? 0, item: product, qty: 1, animalId: a.id });
+  } else {
+    ctx.events.push({ type: 'gain', x: b?.x ?? 0, y: b?.y ?? 0, item: product, qty: 1, xp: PRODUCTS[product].xp, animalId: a.id });
+    addXp(s, ctx, PRODUCTS[product].xp);
+  }
   return { ok: true };
 }
 

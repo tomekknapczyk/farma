@@ -13,13 +13,16 @@ import { blendTint, currentTint, mulTint, snowAmount } from '../seasonFx';
 import { animalAnchors, type Anchor } from './animalAnchors';
 import { animalBodyTexture, gearLayers, statusIcon } from './animalArt';
 import { ViewCache } from './viewCache';
+import { BUBBLE_DY, bubbleKey, workerFlip, workerFrame, workerScreenX, workerScreenY, workerTexture } from './workerView';
 
 /** Ground is flat (depth 0); objects sort by (x + y); highlight and icons float above. */
 export const DEPTH = { ground: 0, object: 10, highlight: 800, icon: 1000 };
 export const objectDepth = (x: number, y: number): number => DEPTH.object + (x + y) * 4;
 
-/** A tap on a building (sprite incl. roof, or footprint), directly on an animal sprite, or on a parcel lock. */
-export type ObjectTap = { kind: 'building'; id: string } | { kind: 'animal'; id: string } | { kind: 'lock'; parcel: number };
+/** A tap on a building (sprite incl. roof, or footprint), directly on an animal or worker sprite, or on a parcel lock. */
+export type ObjectTap =
+  | { kind: 'building'; id: string } | { kind: 'animal'; id: string } | { kind: 'worker'; id: string }
+  | { kind: 'lock'; parcel: number };
 
 const PARCELS = MAP_SIZE / PARCEL_SIZE;
 const ANIMAL_PICK_SLOP = 3; // world px around an animal sprite that still counts as a hit
@@ -29,6 +32,10 @@ const WANDER_Y = 1.5;
 const TROUGH_FOOT_DY = 23; // trough bottom below the building's top corner
 /** Lock hit box around the lock centre (world px): 28x34 = 56x68 screen px at zoom 2, incl. the price. */
 const LOCK_HIT = { halfW: 14, top: 12, bottom: 22 };
+/** Worker hit box around the feet (world px): 26x27 = 52x54 screen px at zoom 2 (touch targets >= 48 px), over the 12x20 body. */
+const WORKER_HIT = { halfW: 13, top: 24, bottom: 3 };
+/** World px around the worker sprite that still count where the tap also hits a building pixel. */
+const WORKER_SPRITE_SLOP = 2;
 const LOCK_PRICE_DY = 13; // price line below the lock centre
 /**
  * Trees stand only on locked land and are dimmed a little so the owned land stays the focus.
@@ -44,6 +51,11 @@ const DEPTH_SNOW = 1;
 const BUILDING_ICON_DY = 14; // processor product icon: bottom this far above the footprint's top corner
 const SAILS_TURN_MS = 2500; // one quarter turn of the mill sails (4-fold symmetric, so it loops seamlessly)
 const GEAR_DEPTH = 0.0001; // gear overlays sort just above their horse, in slot order
+const WORKER_DEPTH_UP = 2; // a worker sorts above the crop / tree of the tile it stands on (next tile: +4)
+/** Farmer field mark (12x12 stake with a pennant): the stake foot (3.5, 10.5) stands on the tile's right half. */
+const MARK_ORIGIN = { x: 3.5 / 12, y: 11 / 12 };
+const MARK_DX = 5; // stake foot from the tile's top corner (world px)
+const MARK_DY = 9;
 
 interface BuildingView {
   bld: Phaser.GameObjects.Image;
@@ -54,6 +66,11 @@ interface BuildingView {
   spin: Phaser.Tweens.Tween | null;
 }
 interface LockView { img: Phaser.GameObjects.Image; price: Phaser.GameObjects.Text; coin: Phaser.GameObjects.Image; shown: number }
+
+interface WorkerView {
+  sprite: Phaser.GameObjects.Image;
+  bubble: Phaser.GameObjects.Image;
+}
 
 interface AnimalView {
   sprite: Phaser.GameObjects.Image;
@@ -90,6 +107,13 @@ export class FarmView {
     v.icon.destroy();
     for (const img of v.gear) img.destroy();
   });
+  private workers = new ViewCache<WorkerView>((v) => { v.sprite.destroy(); v.bubble.destroy(); });
+  private marks = new ViewCache<Phaser.GameObjects.Image>((img) => img.destroy()); // keyed by field id
+  /** Field-pick mode: these fields carry the mark (instead of the farmers' fields); null = normal mode. */
+  private picked: ReadonlySet<string> | null = null;
+  /** The state of the last refresh: the controller mutates it in place, so update() reads worker positions from it. */
+  private state: GameState | null = null;
+  private clock = 0; // ms, drives the walk frames
   private buildingById = new Map<string, Building>();
   /** Head positions of animals removed in the last refresh (a sold horse's gain float starts there). */
   private goneAnimals = new Map<string, { x: number; y: number }>();
@@ -131,7 +155,8 @@ export class FarmView {
    * object views are destroyed and rebuilt, because object ids are reused across states.
    */
   refresh(s: GameState, generation = 0): void {
-    for (const c of [this.crops, this.waterIcons, this.buildings, this.animals]) c.sync(generation);
+    for (const c of [this.crops, this.waterIcons, this.buildings, this.animals, this.workers, this.marks]) c.sync(generation);
+    this.state = s;
     const season = getSeasonInfo(s.timeMs).season;
     const tint = currentTint(s.timeMs);
     const snow = snowAmount(s.timeMs);
@@ -143,6 +168,8 @@ export class FarmView {
     this.refreshFields(s, season);
     this.refreshBuildings(s, season);
     this.refreshAnimals(s, season);
+    this.refreshWorkers(s);
+    this.refreshMarks(s);
     if (tintChanged) this.applyTintToAll();
     if (snowChanged || this.snow > 0) this.applySnow(s);
   }
@@ -157,6 +184,8 @@ export class FarmView {
       v.sprite.setTint(this.tint);
       v.gear.forEach((img, i) => img.setTint(mulTint(v.gearTint[i], this.tint)));
     }
+    for (const v of this.workers.values()) v.sprite.setTint(this.tint);
+    for (const img of this.marks.values()) img.setTint(this.tint);
   }
 
   /** Snow on the ground (frost on fields) and snow caps on roofs, alpha = current snow amount. */
@@ -175,8 +204,15 @@ export class FarmView {
     return mulTint(blendTint(TREE_TINT, 0xffffff, this.snow), this.tint);
   }
 
-  /** Per-frame animation (animal wandering). */
+  /** Field-pick mode (FarmScene.setFieldPick): marks go on `ids` instead of the farmers' fields; null ends it. Applied on the next refresh. */
+  setPickedFields(ids: readonly string[] | null): void {
+    this.picked = ids ? new Set(ids) : null;
+  }
+
+  /** Per-frame animation (animal wandering, workers following their state position). */
   update(deltaMs: number): void {
+    this.clock = (this.clock + deltaMs) % 3_600_000;
+    if (this.state) this.placeWorkers(this.state);
     const dt = Math.min(deltaMs, 100) / 1000;
     for (const v of this.animals.values()) {
       const b = this.buildingById.get(v.buildingId);
@@ -215,7 +251,11 @@ export class FarmView {
     return this.goneAnimals.get(id) ?? null;
   }
 
-  /** Topmost animal (bounds + slop) or building (opaque sprite pixel) at a world point. */
+  /**
+   * Topmost animal (bounds + slop), worker or building (opaque sprite pixel) at a world point. A worker's full
+   * >= 48 px box applies over open ground; where a building pixel is hit too, the worker wins only when it is
+   * drawn in front of that building and the tap is on its own sprite (+ slop), so it never steals building taps.
+   */
   pick(wx: number, wy: number): ObjectTap | null {
     for (let p = this.locks.length - 1; p >= 0; p--) { // locks float above everything
       const { img } = this.locks[p];
@@ -224,7 +264,26 @@ export class FarmView {
         return { kind: 'lock', parcel: p };
       }
     }
+    let building: { id: string; depth: number } | null = null;
+    for (const [id, v] of this.buildings) {
+      const img = v.bld;
+      const px = Math.floor(wx - (img.x - img.width / 2));
+      const py = Math.floor(wy - (img.y - img.height));
+      if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue;
+      if (this.scene.textures.getPixelAlpha(px, py, img.texture.key) === 0) continue;
+      if (!building || img.depth > building.depth) building = { id, depth: img.depth };
+    }
     let best: { tap: ObjectTap; depth: number } | null = null;
+    for (const [id, v] of this.workers) {
+      const img = v.sprite;
+      if (!img.visible) continue;
+      let inside = Math.abs(wx - img.x) <= WORKER_HIT.halfW && wy >= img.y - WORKER_HIT.top && wy <= img.y + WORKER_HIT.bottom;
+      if (inside && building) {
+        inside = img.depth > building.depth && Math.abs(wx - img.x) <= img.width / 2 + WORKER_SPRITE_SLOP
+          && wy >= img.y - img.height - WORKER_SPRITE_SLOP && wy <= img.y + WORKER_SPRITE_SLOP;
+      }
+      if (inside && (!best || img.depth > best.depth)) best = { tap: { kind: 'worker', id }, depth: img.depth };
+    }
     for (const [id, v] of this.animals) {
       const img = v.sprite;
       const left = img.x - img.width / 2 - ANIMAL_PICK_SLOP;
@@ -233,15 +292,7 @@ export class FarmView {
       if (inside && (!best || img.depth > best.depth)) best = { tap: { kind: 'animal', id }, depth: img.depth };
     }
     if (best) return best.tap;
-    for (const [id, v] of this.buildings) {
-      const img = v.bld;
-      const px = Math.floor(wx - (img.x - img.width / 2));
-      const py = Math.floor(wy - (img.y - img.height));
-      if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue;
-      if (this.scene.textures.getPixelAlpha(px, py, img.texture.key) === 0) continue;
-      if (!best || img.depth > best.depth) best = { tap: { kind: 'building', id }, depth: img.depth };
-    }
-    return best?.tap ?? null;
+    return building ? { kind: 'building', id: building.id } : null;
   }
 
   private refreshGround(s: GameState, season: Season): void {
@@ -409,6 +460,63 @@ export class FarmView {
     this.goneAnimals.clear();
     for (const [id, v] of this.animals) if (!seen.has(id)) this.goneAnimals.set(id, { x: v.sprite.x, y: v.sprite.y - v.sprite.height });
     this.animals.prune(seen);
+  }
+
+  /** One sprite + bubble per worker, created once; dismissed workers' views are destroyed. */
+  private refreshWorkers(s: GameState): void {
+    const seen = new Set<string>();
+    for (const w of s.workers) {
+      seen.add(w.id);
+      if (this.workers.get(w.id)) continue;
+      const sx = workerScreenX(w.x, w.y);
+      const sy = workerScreenY(w.x, w.y);
+      this.workers.set(w.id, {
+        sprite: this.scene.add.image(sx, sy, workerTexture(w.look, 'idle')).setOrigin(0.5, 1)
+          .setDepth(objectDepth(w.x, w.y) + WORKER_DEPTH_UP).setTint(this.tint),
+        bubble: this.scene.add.image(sx, sy - BUBBLE_DY, 'bubble-feed').setOrigin(0.5, 1).setDepth(DEPTH.icon).setVisible(false),
+      });
+    }
+    this.workers.prune(seen);
+    this.placeWorkers(s);
+  }
+
+  /** Per frame: position, depth, frame, facing and bubble of every worker from the state (no allocation). */
+  private placeWorkers(s: GameState): void {
+    for (let i = 0; i < s.workers.length; i++) {
+      const w = s.workers[i];
+      const v = this.workers.get(w.id);
+      if (!v) continue; // hired since the last refresh: drawn from the next one
+      const sx = workerScreenX(w.x, w.y);
+      const sy = workerScreenY(w.x, w.y);
+      const key = workerTexture(w.look, workerFrame(w, this.clock));
+      if (v.sprite.texture.key !== key) v.sprite.setTexture(key);
+      v.sprite.setPosition(sx, sy).setDepth(objectDepth(w.x, w.y) + WORKER_DEPTH_UP).setFlipX(workerFlip(w, v.sprite.flipX));
+      const bubble = bubbleKey(w.need);
+      v.bubble.setVisible(bubble !== null);
+      if (bubble === null) continue;
+      if (v.bubble.texture.key !== bubble) v.bubble.setTexture(bubble);
+      v.bubble.setPosition(sx, sy - BUBBLE_DY);
+    }
+  }
+
+  /** The small stake on every farmer's field, or (field-pick mode) on the picked fields. */
+  private refreshMarks(s: GameState): void {
+    let ids = this.picked;
+    if (!ids) {
+      const farmed = new Set<string>();
+      for (const w of s.workers) if (w.job?.kind === 'farmer') for (const id of w.job.fieldIds) farmed.add(id);
+      ids = farmed;
+    }
+    const seen = new Set<string>();
+    for (const f of s.fields) {
+      if (!ids.has(f.id)) continue;
+      seen.add(f.id);
+      if (this.marks.get(f.id)) continue;
+      const { sx, sy } = isoToScreen(f.x, f.y);
+      this.marks.set(f.id, this.scene.add.image(sx + MARK_DX, sy + MARK_DY, 'mark-farmer').setOrigin(MARK_ORIGIN.x, MARK_ORIGIN.y)
+        .setDepth(objectDepth(f.x, f.y) + 1).setTint(this.tint));
+    }
+    this.marks.prune(seen);
   }
 
   /** Shows/tints the gear overlays of one animal; images are created the first time a slot is worn. */

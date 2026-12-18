@@ -13,9 +13,9 @@ import type { FarmScene } from '../game/FarmScene';
 import { launchJump, type JumpData } from '../game/JumpScene';
 import { T } from './copy';
 import { btn, closeModal, el, live, openModal, price } from './dom';
-import { starIcons } from './horse';
 import { animalIcon, icon } from './icons';
 import { report, showToast } from './toast';
+import { starIcons } from './widgets';
 
 const ROSETTES: RosetteColor[] = ['gold', 'silver', 'bronze'];
 /** Horse picked last time (kept when the panel reopens after a run). */

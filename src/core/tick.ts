@@ -8,6 +8,7 @@ import { updateProcessors } from './processors';
 import { getSeasonInfo } from './seasons';
 import type { Ctx, GameState } from './types';
 import { updateWeather } from './weather';
+import { updateWorkers } from './workers';
 
 export function tick(s: GameState, ctx: Ctx, dtMs: number): void {
   const dt = Math.min(Math.max(dtMs, 0), MAX_DT_MS);
@@ -24,6 +25,7 @@ export function tick(s: GameState, ctx: Ctx, dtMs: number): void {
   updateAnimals(s, ctx, dt);
   updateHorseCare(s, dt);
   updateProcessors(s, ctx, dt);
+  updateWorkers(s, ctx, dt);
   updateOrders(s, ctx);
   updateSafetyNet(s, ctx);
 }

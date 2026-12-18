@@ -502,3 +502,38 @@ input.name-input {
 .trophy-icon { width: 24px; height: 24px; }
 .btn.animal.named { width: auto; min-width: 88px; height: auto; min-height: 72px; font-size: 16px; }
 .btn.animal.named .btn-label { white-space: nowrap; }
+
+/* ---------- barracks and workers (v3b) ---------- */
+.worker-card { display: flex; align-items: center; gap: 12px; padding: 8px; background: var(--white); border: 3px solid var(--night); border-radius: 12px; flex-wrap: wrap; }
+.worker-card.tappable { cursor: pointer; min-height: 88px; }
+.worker-card.tappable:active { transform: translateY(2px); }
+.worker-card.over { background: #fbe7c6; }
+.btn.worker-face { width: 72px; height: 80px; padding: 4px; }
+.btn.worker-face .btn-icon { width: 48px; height: 64px; object-fit: contain; }
+.worker-hero { width: 72px; height: 96px; object-fit: contain; }
+.worker-info { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 4px; font-size: 20px; }
+.worker-name { font-size: 24px; }
+.worker-job, .worker-need, .worker-left { display: flex; align-items: center; gap: 6px; }
+.job-icon { width: 32px; height: 32px; object-fit: contain; }
+.job-icon.off { opacity: 0.5; }
+.job-target { width: 28px; height: 28px; object-fit: contain; }
+.need-icon { width: 32px; height: 32px; object-fit: contain; }
+.worker-need { color: var(--red); }
+.worker-left { color: var(--brown); font-size: 18px; }
+.worker-end { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn.stay { font-size: 18px; min-height: 56px; background: var(--green); color: var(--white); box-shadow: inset 0 -4px 0 var(--green-d); }
+.btn.bye { font-size: 18px; min-height: 56px; }
+.btn.hire { align-self: center; padding-left: 20px; padding-right: 20px; }
+.btn.hire .btn-icon, .btn.next-slot .btn-icon { width: 40px; height: 40px; }
+.btn.next-slot { align-self: center; }
+.btn.candidate { min-width: 104px; min-height: 112px; font-size: 18px; }
+.btn.candidate .btn-icon { width: 48px; height: 64px; object-fit: contain; }
+.actions.jobs .btn { min-width: 120px; min-height: 104px; font-size: 18px; }
+.actions.jobs .btn .btn-icon { width: 48px; height: 48px; }
+.btn.job-target { min-width: 112px; min-height: 96px; }
+.btn.job-target .btn-sub { font-size: 16px; }
+.btn.job-target .count-icon { width: 20px; height: 20px; object-fit: contain; }
+.btn.job-crop .season-mark { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; }
+.btn.works-here { align-self: flex-start; }
+.btn.works-here .btn-icon { width: 30px; height: 40px; }
+.pick-bar .place-label { min-width: 9em; }

@@ -7,24 +7,34 @@ import {
 } from '../core/animals';
 import { BREEDS, BUILDINGS, PROCESSORS, SPECIES, UPGRADE } from '../core/config';
 import { collectProcessor, loadProcessor } from '../core/processors';
+import { workerAt } from '../core/workers';
 import type { BreedId, Building, CropId, GameState, ProcessorKind } from '../core/types';
 import type { GameController } from '../game/controller';
 import type { FarmScene } from '../game/FarmScene';
 import { statusIcon } from '../game/render/animalArt';
 import { openArenaPanel, trophyCabinet } from './arena';
+import { openBarracksPanel, workerHere } from './barracks';
 import { T } from './copy';
 import { btn, el, live, openModal, price } from './dom';
 import { animalIcon, icon, itemIcon } from './icons';
 import { openHorsePanel } from './horse';
+import { nav } from './nav';
 import { report, showToast } from './toast';
 
 const FEED_STEPS = [[1, T.one], [5, T.five]] as const;
+
+/** „Pracuje tu” key part: who works at the building (name and look) or nobody. */
+const workerKey = (s: GameState, buildingId: string) => {
+  const w = workerAt(s, buildingId);
+  return w ? [w.id, w.name, w.look] : null;
+};
 
 export function openBuildingPanel(controller: GameController, scene: FarmScene, buildingId: string): void {
   const b0 = controller.state.buildings.find((v) => v.id === buildingId);
   if (!b0) return;
   if (b0.kind in PROCESSORS) { openProcessorPanel(controller, scene, buildingId); return; }
   if (b0.kind === 'arena') { openArenaPanel(controller, scene, buildingId); return; }
+  if (b0.kind === 'barracks') { openBarracksPanel(controller, scene, buildingId); return; }
   const m = openModal(T.building[b0.kind], `bld-${b0.kind}`);
   let feeding = false;
 
@@ -34,7 +44,8 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
     const animals = s.animals.filter((a) => a.buildingId === buildingId).map((a) => [a.id, animalStatus(a), a.breed]);
     const upCost = UPGRADE.cost[b0.kind] ?? Infinity;
     const names = animals.length && b0.kind === 'stable' ? s.animals.map((a) => a.name) : [];
-    return JSON.stringify([feeding, b, animals, names, s.storage, s.level, s.coins >= upCost, s.ownedBreeds, s.rosettes, s.trophies.length]);
+    return JSON.stringify([feeding, b, animals, names, s.storage, s.level, s.coins >= upCost, s.ownedBreeds, s.rosettes, s.trophies.length,
+      workerKey(s, buildingId)]);
   };
   const view = live((fn) => controller.subscribe(fn), key, m.body, (into) => {
     const s = controller.state;
@@ -43,6 +54,8 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
     const animals = s.animals.filter((a) => a.buildingId === b.id);
     const cap = troughCap(b);
 
+    const here = workerHere(controller, scene, b.id);
+    if (here) into.append(here);
     into.append(el('div', 'row trough',
       icon(b.trough > 0 ? 'trough-full' : 'trough-empty', 'row-icon wide'),
       meter(b.trough / cap),
@@ -82,7 +95,6 @@ const LOAD_STEPS = [[1, T.one, 'load-1'], [5, T.five, 'load-5']] as const;
  * the progress bar never loses its node. "Włóż" 1 / 5 / Max portions (core clamps to queue room and stock).
  */
 export function openProcessorPanel(controller: GameController, scene: FarmScene, buildingId: string): void {
-  void scene;
   const b0 = controller.state.buildings.find((v) => v.id === buildingId);
   if (!b0 || !(b0.kind in PROCESSORS)) return;
   const def = PROCESSORS[b0.kind as ProcessorKind];
@@ -102,7 +114,10 @@ export function openProcessorPanel(controller: GameController, scene: FarmScene,
     onTap: () => { report(controller.act(collectProcessor, buildingId)); },
   });
 
+  const here = el('div', 'works-slot');
+  let hereKey = '';
   m.body.append(
+    here,
     // recipe: 3 x wheat -> 1 x flour, and how much input is in storage
     el('div', 'row proc-input',
       icon(itemIcon(def.input), 'row-icon'), el('span', '', T.times(def.inputQty)), el('span', 'proc-arrow', '→'),
@@ -127,15 +142,25 @@ export function openProcessorPanel(controller: GameController, scene: FarmScene,
     // greyed when nothing would go in; still tappable so the toast explains why
     for (const x of loadBtns) x.classList.toggle('disabled', portions < 1 || room < 1);
     take.classList.toggle('disabled', p.ready <= 0);
+    const k = JSON.stringify(workerKey(s, buildingId));
+    if (k !== hereKey) { // replaced only when the worker changes, so a finger on it keeps its node
+      hereKey = k;
+      const row = workerHere(controller, scene, buildingId);
+      if (row) here.replaceChildren(row);
+      else here.replaceChildren();
+    }
   };
   update();
   m.onClose(controller.subscribe(update));
 }
 
+nav.openBuildingPanel = openBuildingPanel;
+
 const SPECIES_ICON: Record<Building['kind'], string> = {
   coop: 'chicken', barn: 'cow', stable: 'horse-pony',
   pen: 'sheep', mill: 'icon-flour', dairy: 'icon-cheese',
   arena: 'bld-arena',
+  barracks: 'icon-worker',
 };
 
 function feedChooser(controller: GameController, b: Building): HTMLElement {

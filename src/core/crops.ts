@@ -22,19 +22,24 @@ export function canPlantNow(s: GameState, crop: CropId): ActionResult {
 }
 
 export function plant(s: GameState, ctx: Ctx, fieldId: string, crop: CropId): ActionResult {
+  return plantBy(s, ctx, fieldId, crop, false);
+}
+
+/** plant's rules; a worker (byWorker) never uses free seeds and earns no XP. */
+export function plantBy(s: GameState, ctx: Ctx, fieldId: string, crop: CropId, byWorker: boolean): ActionResult {
   const f = s.fields.find((x) => x.id === fieldId);
   if (!f) return { ok: false, reason: 'invalid' };
   if (f.crop !== null) return { ok: false, reason: 'occupied' };
   const can = canPlantNow(s, crop);
   if (!can.ok) return can;
-  const useFree = s.freeSeeds[crop] > 0;
+  const useFree = !byWorker && s.freeSeeds[crop] > 0;
   if (!useFree && s.coins < CROPS[crop].seed) return { ok: false, reason: 'no-money' };
   if (useFree) s.freeSeeds[crop] -= 1;
   else spend(s, CROPS[crop].seed);
   f.crop = crop;
   f.growthMs = 0;
   f.watered = s.weather.kind === 'rain';
-  addXp(s, ctx, XP.plant);
+  if (!byWorker) addXp(s, ctx, XP.plant);
   return { ok: true };
 }
 
@@ -59,14 +64,23 @@ export function water(s: GameState, _ctx: Ctx, fieldId: string): ActionResult {
 }
 
 export function harvest(s: GameState, ctx: Ctx, fieldId: string): ActionResult {
+  return harvestBy(s, ctx, fieldId, false);
+}
+
+/** harvest's rules; a worker (byWorker) earns no XP and its gain event has no xp. */
+export function harvestBy(s: GameState, ctx: Ctx, fieldId: string, byWorker: boolean): ActionResult {
   const f = s.fields.find((x) => x.id === fieldId);
   if (!f || f.crop === null) return { ok: false, reason: 'invalid' };
   if (!isReady(f)) return { ok: false, reason: 'not-ready' };
   const def = CROPS[f.crop];
   const qty = f.watered ? def.yield : Math.max(1, Math.round(def.yield * LOW_YIELD_FACTOR));
   s.storage[f.crop] += qty;
-  addXp(s, ctx, def.xp);
-  ctx.events.push({ type: 'gain', x: f.x, y: f.y, item: f.crop, qty, xp: def.xp });
+  if (byWorker) {
+    ctx.events.push({ type: 'gain', x: f.x, y: f.y, item: f.crop, qty });
+  } else {
+    addXp(s, ctx, def.xp);
+    ctx.events.push({ type: 'gain', x: f.x, y: f.y, item: f.crop, qty, xp: def.xp });
+  }
   f.crop = null;
   f.growthMs = 0;
   f.watered = false;

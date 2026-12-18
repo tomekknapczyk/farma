@@ -7,6 +7,7 @@ import { ROUND1 } from './sprites/round1';
 import { ROUND2 } from './sprites/round2';
 import { ROUND3 } from './sprites/round3';
 import { ROUND4 } from './sprites/round4';
+import { BUBBLES, ROUND5, WORKER_FRAMES, WORKER_LOOKS } from './sprites/round5';
 
 const CROPS = ['wheat', 'carrot', 'corn', 'pumpkin', 'potato', 'sunflower', 'strawberry'];
 const BREEDS = ['pony', 'arabian', 'friesian', 'haflinger', 'appaloosa'];
@@ -42,8 +43,20 @@ export const ROUND4_KEYS: readonly string[] = [
     'rosette-bronze', 'trophy', 'market', 'gear', 'sad'].map((i) => `icon-${i}`),
 ];
 
+/**
+ * v3b keys (round 5): barracks, workers (look x frame, facing right), need bubbles, job icons and
+ * the farmer's field marker. Real art directly, no placeholders; only the barracks has a winter look.
+ */
+export const ROUND5_KEYS: readonly string[] = [
+  'bld-barracks',
+  ...WORKER_LOOKS.flatMap((l) => WORKER_FRAMES.map((f) => `worker-${l}-${f}`)),
+  ...BUBBLES.map((b) => `bubble-${b}`),
+  ...['worker', 'job-animals', 'job-farmer', 'job-miller'].map((i) => `icon-${i}`),
+  'mark-farmer',
+];
+
 /** Every texture key the game draws (seasonal `@` variants not listed). */
-export const TEXTURE_KEYS: readonly string[] = [...PLACEHOLDER_KEYS, ...ROUND4_KEYS];
+export const TEXTURE_KEYS: readonly string[] = [...PLACEHOLDER_KEYS, ...ROUND4_KEYS, ...ROUND5_KEYS];
 
 /** All pixel-map art: placeholders, overridden key by key by the real art rounds (registered later). */
 export const SPRITES: Record<string, PixelSprite> = {
@@ -52,6 +65,7 @@ export const SPRITES: Record<string, PixelSprite> = {
   ...Object.fromEntries(ROUND2.map((sp) => [sp.key, sp])),
   ...Object.fromEntries(ROUND3.map((sp) => [sp.key, sp])),
   ...Object.fromEntries(ROUND4.map((sp) => [sp.key, sp])),
+  ...Object.fromEntries(ROUND5.map((sp) => [sp.key, sp])),
 };
 
 /** Every key that has art: all sprites (incl. seasonal `key@season` variants) plus manifest PNGs. */

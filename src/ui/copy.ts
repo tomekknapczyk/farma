@@ -1,5 +1,7 @@
 /** Every player-visible string. Short labels only (spec 3.2: mało tekstu). */
-import type { BreedId, BuildingKind, CropId, GearSlot, ItemId, Reason, RosetteColor, Season, SpeciesId } from '../core/types';
+import type {
+  BreedId, BuildingKind, CropId, GearSlot, ItemId, Reason, RosetteColor, Season, SpeciesId, WorkerJob, WorkerNeed,
+} from '../core/types';
 
 const ITEM: Record<ItemId, string> = {
   wheat: 'Pszenica', carrot: 'Marchew', corn: 'Kukurydza', pumpkin: 'Dynia', egg: 'Jajko', milk: 'Mleko',
@@ -17,6 +19,7 @@ const BUILDING: Record<BuildingKind, string> = {
   coop: 'Kurnik', barn: 'Obórka', stable: 'Stajnia',
   pen: 'Owczarnia', mill: 'Młyn', dairy: 'Mleczarnia',
   arena: 'Ujeżdżalnia',
+  barracks: 'Baraki',
 };
 
 const SEASON: Record<Season, string> = { spring: 'Wiosna', summer: 'Lato', autumn: 'Jesień', winter: 'Zima' };
@@ -210,6 +213,36 @@ export const T = {
     title: 'Gablota',
     empty: 'Jeszcze bez pucharów',
     trophy: (name: string, season: Season, year: number, place: number) => `${name} — ${SEASON[season]}, rok ${year + 1} — ${place}. miejsce`,
+  },
+
+  // barracks and hired workers (v3b spec 3-5)
+  barracks: {
+    hire: 'Zatrudnij',
+    pick: 'Kogo?',
+    stay: 'Zostań na rok',
+    bye: 'Do widzenia',
+    noRefund: 'Pensja nie wraca',
+    idle: 'Bez zadania',
+    /** n = seasons left, 1..4 */
+    left: (n: number) => `Zostało: ${n} ${n === 1 ? 'pora' : 'pory'} roku`,
+  },
+  worker: {
+    job: { animals: 'Opiekun', farmer: 'Rolnik', miller: 'Młynarz' } as Record<WorkerJob['kind'], string>,
+    rest: 'Odpocznij',
+    noBuilding: 'Brak budynku',
+    pickFields: (n: number, max: number) => `Stuknij grządki: ${n}/${max}`,
+    tapField: 'Stuknij grządkę',
+    done: 'Gotowe',
+    taken: (name: string) => `Tu pracuje ${name}`,
+    worksHere: (name: string) => `Pracuje tu: ${name}`,
+    /** one of several buildings of a kind: „Kurnik 2” */
+    nth: (name: string, n: number) => `${name} ${n}`,
+    need: {
+      feed: 'Brak paszy', input: 'Brak wsadu', coins: 'Brak monet', sick: 'Chore zwierzę', sleep: 'Odpoczywa',
+      contract: 'Koniec umowy',
+    } as Record<WorkerNeed, string>,
+    /** the miller's 'input' need by building */
+    input: { mill: 'Brak zboża', dairy: 'Brak mleka' } as Record<string, string>,
   },
 
   // jump mini-game (spec 4.3)
