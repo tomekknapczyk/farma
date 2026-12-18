@@ -107,7 +107,7 @@ describe('unlocks', () => {
       2: ['building:coop', 'species:chicken', 'parcels'],
       3: ['crop:carrot', 'building:barn', 'species:cow'],
       4: ['crop:corn'],
-      5: ['building:stable', 'breed:pony'],
+      5: ['building:stable', 'breed:pony', 'building:arena'],
       6: ['crop:pumpkin'],
       7: ['tractor'],
       8: ['breed:arabian'],

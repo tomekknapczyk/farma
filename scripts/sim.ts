@@ -147,6 +147,7 @@ function buyStep(s: GameState, ctx: Ctx): void {
   }
   // buildings (one per kind first)
   for (const kind of Object.keys(BUILDINGS) as BuildingKind[]) {
+    if (kind === 'arena') continue; // v3a: Task 5 (the sim learns horse activities there)
     const d = BUILDINGS[kind];
     if (!isUnlocked(s, { building: kind }) || s.buildings.some((b) => b.kind === kind)) continue;
     if (s.coins >= 2 * d.cost) {

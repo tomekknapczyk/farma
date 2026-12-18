@@ -131,6 +131,7 @@ export function openProcessorPanel(controller: GameController, scene: FarmScene,
 const SPECIES_ICON: Record<Building['kind'], string> = {
   coop: 'chicken', barn: 'cow', stable: 'horse-pony',
   pen: 'sheep', mill: 'icon-flour', dairy: 'icon-cheese',
+  arena: 'horse-pony', // v3a: Task 6/8
 };
 
 function feedChooser(controller: GameController, b: Building): HTMLElement {

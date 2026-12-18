@@ -73,6 +73,7 @@ export function openShop(controller: GameController, scene: FarmScene, startTab?
       onTap: () => openParcelPlacement(controller, scene),
     }));
     for (const k of Object.keys(BUILDINGS) as BuildingKind[]) {
+      if (k === 'arena') continue; // v3a: Task 6/8 (no arena sprite or panel yet)
       const d = BUILDINGS[k];
       grid.append(card({
         icon: `bld-${k}`, label: T.building[k], sub: cost(d.cost), lockedAt: lockAt(d.level), cls: 'wide-icon',

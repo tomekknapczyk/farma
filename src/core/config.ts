@@ -1,4 +1,6 @@
-import type { BreedId, BuildingKind, CropId, ItemId, ProcessorKind, ProductId, Season, SpeciesId, WeatherKind } from './types';
+import type {
+  BreedId, BuildingKind, CropId, GearSlot, ItemId, ProcessorKind, ProductId, RosetteColor, Season, SpeciesId, WeatherKind,
+} from './types';
 
 export const MAP_SIZE = 16;
 export const PARCEL_SIZE = 4;
@@ -63,6 +65,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   // processors: no animals, no trough (spec 4.3)
   mill: { level: 12, cost: 800, cap: 0, capUp: 0, feeds: [] },
   dairy: { level: 13, cost: 1200, cap: 0, capUp: 0, feeds: [] },
+  // v3a: riding arena, one per farm, no animals, no trough (spec 4.3)
+  arena: { level: 5, cost: 600, cap: 0, capUp: 0, feeds: [] },
 };
 /** Processors (mill, dairy) cannot be upgraded, so they have no cost entry. */
 export const UPGRADE: { level: number; cost: Partial<Record<BuildingKind, number>> } = {
@@ -98,7 +102,7 @@ export const HARVESTER = { level: 14, cost: 2500, size: 3 };
 export const ORDERS = { level: 15, slots: 3, refillMs: 120000, rewardFactor: 1.5, minXp: 10 };
 
 // harvest/collect XP live in CROPS[crop].xp / PRODUCTS[product].xp
-export const XP = { feed: 1, plant: 1, treat: 1, sellHorse: 10, buy: 5 };
+export const XP = { feed: 1, plant: 1, treat: 1, sellHorse: 10, buy: 5, brush: 2, hooves: 2 };
 export const MAX_LEVEL = 15;
 /** Scales the steps from level 10 up (spec 4.7); levels 1-9 never change. Tuned by scripts/sim.ts 2026-12-04: bot lvl 15 at ~1080-1100 min (seeds 1-3); scale 1 gave ~1610. */
 export const XP_SCALE_ABOVE_10 = 0.5;
@@ -127,3 +131,60 @@ export const HEAT_GROWTH = 1.2;
 
 export const SAFETY_NET = { checkMs: 60000, seeds: 4, winterWheat: 5, winterCoins: 20 };
 export const MAX_DT_MS = 1000;
+
+// ---- v3a (spec 2026-12-18) ----
+
+/** Crop market (spec 3): buy price = ceil(CROPS.price x multiplier). In season = the crop can be planted now. */
+export const MARKET = { level: 2, inSeason: 2, offSeason: 2.5, winter: 3 };
+
+/** Horse care (spec 4.2). Hearts 0-3 in halves; decay 1 heart per 20 min of game time. */
+export const HORSE_CARE = {
+  decayPerMs: 1 / 1_200_000, brushCooldownMs: 600_000, hoovesCooldownMs: 900_000,
+  brushHearts: 1, hoovesHearts: 0.5, treatHearts: 0.5, startBought: 1, startFoal: 2,
+  birthBoostAt: 2, birthBoost: 1.5, salePerHeart: 0.1,
+};
+export const MAX_HEARTS = 3;
+export const HORSE_NAME_MAX = 12;
+
+/** Jumping training at the arena (spec 4.3): skill += clean jumps, xp = xpBase + clean jumps. */
+export const TRAINING = { fences: 8, restMs: 600_000, happinessCost: 0.5, xpBase: 3 };
+/** Skill points needed for 0..5 stars. */
+export const SKILL_STARS = [0, 10, 25, 45, 70, 100];
+
+/** Once-per-season competition (spec 4.4). */
+export const COMPETITION: {
+  fences: number; starBonus: number; fullHeartsBonus: number; rivals: number;
+  prizes: { rosette: RosetteColor; coins: number; xp: number }[]; restCoins: number; restXp: number;
+} = {
+  fences: 12, starBonus: 0.5, fullHeartsBonus: 0.5, rivals: 4,
+  prizes: [
+    { rosette: 'gold', coins: 300, xp: 30 },
+    { rosette: 'silver', coins: 150, xp: 20 },
+    { rosette: 'bronze', coins: 75, xp: 10 },
+  ],
+  restCoins: 25, restXp: 5,
+};
+
+/** Horse gear (spec 4.5). Id = `${slot}-${colour}`. Plain colours cost coins, gold ones cost rosettes. */
+export interface GearDef { slot: GearSlot; color: string; coins?: number; rosettes?: Partial<Record<RosetteColor, number>> }
+const GEAR_SLOT_COINS: Record<GearSlot, number> = { ribbon: 80, halter: 100, blanket: 150, saddle: 250 };
+const GEAR_COLORS: Record<string, string> = {
+  red: '#d83a3a', blue: '#3a6fd8', pink: '#f28cc0', purple: '#8e4fc9', green: '#3fa34d',
+};
+const GEAR_GOLD = '#e8b830';
+const GEAR_GOLD_ROSETTES: Record<GearSlot, Partial<Record<RosetteColor, number>>> = {
+  ribbon: { bronze: 2 }, halter: { silver: 2 }, blanket: { gold: 1 }, saddle: { gold: 2 },
+};
+export const GEAR_SLOTS: GearSlot[] = ['blanket', 'saddle', 'ribbon', 'halter'];
+export const GEAR: Record<string, GearDef> = Object.fromEntries(GEAR_SLOTS.flatMap((slot) => [
+  ...Object.entries(GEAR_COLORS).map(([c, color]) => [`${slot}-${c}`, { slot, color, coins: GEAR_SLOT_COINS[slot] }]),
+  [`${slot}-gold`, { slot, color: GEAR_GOLD, rosettes: GEAR_GOLD_ROSETTES[slot] }],
+]));
+
+/** Name suggestions for horses (spec 4.1); each fits HORSE_NAME_MAX. */
+export const HORSE_NAMES: string[] = [
+  'Iskra', 'Burza', 'Kasztanka', 'Wicher', 'Gwiazdka', 'Bursztyn', 'Płomyk', 'Siwka', 'Mgiełka', 'Kometa',
+  'Złotko', 'Grom', 'Perełka', 'Śnieżka', 'Cynamon', 'Wiatr', 'Malinka', 'Tęcza', 'Huragan', 'Fiołek',
+  'Karmel', 'Zefir', 'Biszkopt', 'Dama', 'Hetman', 'Jagoda', 'Promyk', 'Sasanka', 'Orlik', 'Bajka',
+  'Rumianek', 'Kropka', 'Czekolada', 'Diament', 'Wierzba', 'Księżniczka', 'Lotos', 'Śliwka', 'Grafit', 'Iskierka',
+];

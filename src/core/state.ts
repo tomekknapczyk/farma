@@ -1,11 +1,11 @@
-import { PARCEL_SIZE, MAP_SIZE, START_COINS, START_FIELDS, START_PARCEL } from './config';
-import type { GameState } from './types';
+import { HORSE_NAMES, PARCEL_SIZE, MAP_SIZE, START_COINS, START_FIELDS, START_PARCEL } from './config';
+import type { Animal, GameState, Outfit } from './types';
 
 export function createInitialState(_seed: number): GameState {
   const parcels = new Array<boolean>((MAP_SIZE / PARCEL_SIZE) ** 2).fill(false);
   parcels[START_PARCEL] = true;
   const s: GameState = {
-    version: 2,
+    version: 3,
     timeMs: 0,
     coins: START_COINS,
     xp: 0,
@@ -28,6 +28,10 @@ export function createInitialState(_seed: number): GameState {
     hasHarvester: false,
     orders: [],
     ordersAtMs: 0,
+    rosettes: { gold: 0, silver: 0, bronze: 0 },
+    trophies: [],
+    ownedGear: [],
+    competition: null,
   };
   for (const [x, y] of START_FIELDS) {
     s.fields.push({ id: newId(s, 'f'), x, y, crop: null, growthMs: 0, watered: false });
@@ -37,4 +41,32 @@ export function createInitialState(_seed: number): GameState {
 
 export function newId(s: GameState, prefix: string): string {
   return prefix + s.nextId++;
+}
+
+export function emptyOutfit(): Outfit {
+  return { blanket: null, saddle: null, ribbon: null, halter: null };
+}
+
+/** Stable name pick for a horse id (used for horses migrated from v1/v2 saves): HORSE_NAMES[hash(id) % n]. */
+export function defaultHorseName(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return HORSE_NAMES[h % HORSE_NAMES.length];
+}
+
+/** The v3 horse fields (spec 2.1) with fresh values; name defaults to defaultHorseName(id). */
+export function newHorseFields(id: string, happiness: number, name = defaultHorseName(id)): Required<Pick<Animal,
+  'name' | 'happiness' | 'skill' | 'careAtMs' | 'trainAtMs' | 'outfit'>> {
+  return { name, happiness, skill: 0, careAtMs: { brush: 0, hooves: 0 }, trainAtMs: 0, outfit: emptyOutfit() };
+}
+
+/**
+ * User-visible characters of a name (grapheme clusters, so an emoji counts as 1), for the HORSE_NAME_MAX limit.
+ * Falls back to code points where Intl.Segmenter is missing.
+ */
+export function nameChars(name: string): string[] {
+  if (typeof Intl.Segmenter === 'function') {
+    return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(name)].map((x) => x.segment);
+  }
+  return [...name];
 }

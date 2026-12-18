@@ -1,11 +1,11 @@
 import {
   BIRTH_CHANCE, BIRTH_CHANCE_TREAT, BUILDINGS, CROPS, PROCESSORS, PRODUCTS, SICK_CHANCE, SPECIES, TREAT_SPEED, TROUGH_CAP, TROUGH_CAP_UP,
-  UPGRADE, XP,
+  UPGRADE, XP, HORSE_CARE,
 } from './config';
 import { addXp, isUnlocked, spend } from './economy';
 import { inheritBreed } from './horses';
 import { canPlace } from './map';
-import { newId } from './state';
+import { newHorseFields, newId } from './state';
 import type { ActionResult, Animal, Building, BuildingKind, Ctx, GameState, ItemId } from './types';
 
 export function capacity(b: Building): number {
@@ -159,6 +159,8 @@ export function updateAnimals(s: GameState, ctx: Ctx, dt: number): void {
           id: newId(s, 'a'), species: a.species, breed, buildingId: b.id, youngMsLeft: def.youngMs, sick: false,
           cycleMs: -1, productReady: false, treat: false, bornOnFarm: true,
         };
+        // v3 save needs these on every horse; Task 2 picks the name (suggestName) and handles the name prompt
+        if (a.species === 'horse') Object.assign(young, newHorseFields(young.id, HORSE_CARE.startFoal));
         s.animals.push(young);
         ctx.events.push({ type: 'born', animalId: young.id });
       }

@@ -3,10 +3,15 @@ export type ProductId = 'egg' | 'milk' | 'wool' | 'flour' | 'cheese';
 export type ItemId = CropId | ProductId;
 export type SpeciesId = 'chicken' | 'cow' | 'horse' | 'sheep';
 export type BreedId = 'pony' | 'arabian' | 'friesian' | 'haflinger' | 'appaloosa';
-export type BuildingKind = 'coop' | 'barn' | 'stable' | 'pen' | 'mill' | 'dairy';
+export type BuildingKind = 'coop' | 'barn' | 'stable' | 'pen' | 'mill' | 'dairy' | 'arena';
 export type ProcessorKind = 'mill' | 'dairy';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type WeatherKind = 'sun' | 'rain' | 'heat' | 'snow';
+export type GearSlot = 'blanket' | 'saddle' | 'ribbon' | 'halter';
+export type RosetteColor = 'gold' | 'silver' | 'bronze';
+/** Gear item id (a key of GEAR) worn in each slot, or null. */
+export interface Outfit { blanket: string | null; saddle: string | null; ribbon: string | null; halter: string | null }
+export interface Trophy { id: string; year: number; season: Season; place: number; horseName: string }
 
 export interface Field { id: string; x: number; y: number; crop: CropId | null; growthMs: number; watered: boolean; }
 /** Processor (mill/dairy) state: input portions waiting, progress of the current portion, finished products held. */
@@ -24,9 +29,16 @@ export interface Animal {
   productReady: boolean;    // chicken/cow only
   treat: boolean;           // treat active until end of cycle
   bornOnFarm: boolean;
+  // v3: horses only (required on every horse in a v3 save; other species never have them)
+  name?: string;
+  happiness?: number;       // 0-3 hearts, in halves
+  skill?: number;           // training points
+  careAtMs?: { brush: number; hooves: number }; // game time when brushing / hooves are possible again
+  trainAtMs?: number;       // game time when training is possible again
+  outfit?: Outfit;
 }
 export interface GameState {
-  version: 2; timeMs: number; coins: number; xp: number; level: number;
+  version: 3; timeMs: number; coins: number; xp: number; level: number;
   storage: Record<ItemId, number>;
   freeSeeds: Record<CropId, number>;
   parcels: boolean[];                 // 16 parcels 4x4, index = py*4+px
@@ -40,6 +52,11 @@ export interface GameState {
   hasHarvester: boolean;
   orders: Order[];
   ordersAtMs: number;                 // next refill of the order board
+  // v3
+  rosettes: Record<RosetteColor, number>;
+  trophies: Trophy[];
+  ownedGear: string[];                // GEAR keys
+  competition: { year: number; season: Season; done: boolean } | null; // this season's competition, once started
 }
 export type Reason = 'no-money' | 'locked' | 'out-of-season' | 'occupied' | 'not-ready' | 'full'
   | 'invalid' | 'sick' | 'young' | 'no-item';

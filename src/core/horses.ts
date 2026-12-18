@@ -1,7 +1,7 @@
 import { capacity } from './animals';
-import { BREEDS, XP } from './config';
+import { BREEDS, HORSE_CARE, XP } from './config';
 import { addXp, isUnlocked, spend } from './economy';
-import { newId } from './state';
+import { newHorseFields, newId } from './state';
 import type { ActionResult, Animal, BreedId, Ctx, GameState, Rng } from './types';
 
 /** Picks two distinct parents uniformly (rng draws: index A, index B, then a 50/50 breed pick) and returns
@@ -24,9 +24,11 @@ export function buyHorse(s: GameState, ctx: Ctx, breed: BreedId, buildingId: str
   if (!isUnlocked(s, { breed })) return { ok: false, reason: 'locked' };
   if (s.animals.filter((a) => a.buildingId === b.id).length >= capacity(b)) return { ok: false, reason: 'full' };
   if (!spend(s, def.cost)) return { ok: false, reason: 'no-money' };
+  const id = newId(s, 'a');
   s.animals.push({
-    id: newId(s, 'a'), species: 'horse', breed, buildingId: b.id, youngMsLeft: 0, sick: false, cycleMs: -1,
+    id, species: 'horse', breed, buildingId: b.id, youngMsLeft: 0, sick: false, cycleMs: -1,
     productReady: false, treat: false, bornOnFarm: false,
+    ...newHorseFields(id, HORSE_CARE.startBought), // v3 save fields; Task 2 picks the name (suggestName)
   });
   if (!s.ownedBreeds.includes(breed)) s.ownedBreeds.push(breed);
   return { ok: true };

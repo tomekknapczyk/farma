@@ -16,6 +16,7 @@ const BREED: Record<BreedId, string> = {
 const BUILDING: Record<BuildingKind, string> = {
   coop: 'Kurnik', barn: 'Obórka', stable: 'Stajnia',
   pen: 'Owczarnia', mill: 'Młyn', dairy: 'Mleczarnia',
+  arena: 'Ujeżdżalnia', // v3a: Task 6/8 (placeholder until the arena UI lands)
 };
 
 const REASON: Record<Exclude<Reason, 'locked'>, string> = {

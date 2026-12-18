@@ -8,7 +8,7 @@ vi.mock('phaser', () => ({
 }));
 
 import { SEASON_MS, TRANSITION_MS } from '../../src/core/config';
-import { BACKUP_V1_KEY, CORRUPT_KEY, SAVE_KEY } from '../../src/core/save';
+import { BACKUP_V1_KEY, BACKUP_V2_KEY, CORRUPT_KEY, SAVE_KEY } from '../../src/core/save';
 import { getSeasonInfo } from '../../src/core/seasons';
 import { GameController } from '../../src/game/controller';
 import type { FarmScene, Tool } from '../../src/game/FarmScene';
@@ -40,13 +40,14 @@ function expectFarmIntact(c: GameController) {
 describe('parent fixture: first render and first tick', () => {
   afterEach(() => { closeModal(); document.body.replaceChildren(); });
 
-  it('loads without touching SAVE_KEY; only the v1 backup is written', () => {
+  it('loads without touching SAVE_KEY; only the v1 and v2 backups are written', () => {
     const { store, setItem, c } = boot();
     expect(c.readOnly).toBe(false);
     expect(store.getItem(SAVE_KEY)).toBe(RAW);
     expect(store.getItem(BACKUP_V1_KEY)).toBe(RAW);
+    expect(store.getItem(BACKUP_V2_KEY)).toBe(RAW);
     expect(store.getItem(CORRUPT_KEY)).toBeNull();
-    expect(setItem.mock.calls.map(([k]) => k)).toEqual([BACKUP_V1_KEY]);
+    expect(setItem.mock.calls.map(([k]) => k)).toEqual([BACKUP_V1_KEY, BACKUP_V2_KEY]);
     expectFarmIntact(c);
     c.dispose();
   });
@@ -98,7 +99,7 @@ describe('parent fixture: first render and first tick', () => {
     expectFarmIntact(c);
     expect(store.getItem(SAVE_KEY)).toBe(RAW);
     expect(store.getItem(CORRUPT_KEY)).toBeNull();
-    expect(setItem.mock.calls.map(([k]) => k)).toEqual([BACKUP_V1_KEY]);
+    expect(setItem.mock.calls.map(([k]) => k)).toEqual([BACKUP_V1_KEY, BACKUP_V2_KEY]);
     c.dispose();
   });
 });
