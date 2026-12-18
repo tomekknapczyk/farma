@@ -500,4 +500,5 @@ input.name-input {
 .trophies { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }
 .trophy-row { display: flex; align-items: center; gap: 6px; font-size: 18px; }
 .trophy-icon { width: 24px; height: 24px; }
-.btn.animal.named { width: auto; min-width: 88px; height: auto; min-height: 72px; font-size: 14px; }
+.btn.animal.named { width: auto; min-width: 88px; height: auto; min-height: 72px; font-size: 16px; }
+.btn.animal.named .btn-label { white-space: nowrap; }
