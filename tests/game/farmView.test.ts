@@ -4,9 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('phaser', () => ({ default: { Math: { Clamp: (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)) } } }));
 
 import { createInitialState } from '../../src/core/state';
-import type { Building, GameState } from '../../src/core/types';
-import { isoToScreen } from '../../src/game/iso';
-import { FarmView } from '../../src/game/render/farmView';
+import type { Building, GameState, Worker } from '../../src/core/types';
+import { isoToScreen, TILE_W } from '../../src/game/iso';
+import { FarmView, objectDepth } from '../../src/game/render/farmView';
+import { BUBBLE_DY, WALK_FRAME_MS } from '../../src/game/render/workerView';
 import { fakeScene } from './fakeScene';
 
 function farmWith(b: { id: string; kind: Building['kind']; x: number; y: number }): GameState {
@@ -155,5 +156,87 @@ describe('FarmView', () => {
     view.refresh(s, 0);
     expect(live('sheep')).toHaveLength(1);
     expect(live('icon-wool').filter((o) => o.visible)).toHaveLength(1);
+  });
+
+  describe('workers', () => {
+    const worker = (id: string, x: number, y: number, extra: Partial<Worker> = {}): Worker => ({
+      id, name: 'Bartek', look: 'cap', contractUntilMs: 1e9, job: null, x, y, tx: x, ty: y, nextActMs: 0, need: null,
+      working: false, ...extra,
+    });
+
+    it('draws each worker once at the tile centre, moves it per frame from the state, and destroys it when dismissed', () => {
+      const { scene, live } = fakeScene();
+      const view = new FarmView(scene);
+      const s = farmWith({ id: 'b9', kind: 'barracks', x: 4, y: 4 });
+      s.workers.push(worker('w1', 5, 6, { tx: 8, ty: 6 }));
+      view.refresh(s, 0);
+      const spr = live('worker-cap-walk0').concat(live('worker-cap-walk1'));
+      expect(spr).toHaveLength(1);
+      const c = isoToScreen(5.5, 6.5);
+      expect([spr[0].x, spr[0].y]).toEqual([c.sx, c.sy]);
+      expect(spr[0].flipX).toBe(false); // walking +x = screen right
+      s.workers[0].x = 6;
+      view.update(16);
+      expect(spr[0].x).toBe(isoToScreen(6.5, 6.5).sx);
+      expect(spr[0].depth).toBeGreaterThan(objectDepth(6, 6));
+      view.update(WALK_FRAME_MS);
+      view.refresh(s, 0);
+      expect(live('worker-cap-walk0').concat(live('worker-cap-walk1'))).toHaveLength(1); // reused, not re-created
+      s.workers[0].tx = 6; // arrived, working
+      s.workers[0].working = true;
+      view.update(16);
+      expect(spr[0].texture.key).toBe('worker-cap-work');
+      s.workers = [];
+      view.refresh(s, 0);
+      expect(spr[0].destroyed).toBe(true);
+    });
+
+    it('shows the need bubble over the head (none without a need)', () => {
+      const { scene, live } = fakeScene();
+      const view = new FarmView(scene);
+      const s = farmWith({ id: 'b9', kind: 'barracks', x: 4, y: 4 });
+      s.workers.push(worker('w1', 5, 6));
+      view.refresh(s, 0);
+      expect(live('worker-cap-idle')).toHaveLength(1);
+      const visibleBubbles = () => live('bubble-feed').concat(live('bubble-sick')).filter((o) => o.visible);
+      expect(visibleBubbles()).toHaveLength(0);
+      s.workers[0].need = 'feed';
+      view.update(16);
+      const b = visibleBubbles();
+      expect(b).toHaveLength(1);
+      expect(b[0].y).toBe(isoToScreen(5.5, 6.5).sy - BUBBLE_DY);
+      s.workers[0].need = null;
+      view.update(16);
+      expect(visibleBubbles()).toHaveLength(0);
+    });
+
+    it('a tap on a worker wins over the building behind it', () => {
+      const { scene } = fakeScene();
+      const view = new FarmView(scene);
+      const s = farmWith({ id: 'b9', kind: 'barracks', x: 4, y: 4 });
+      s.workers.push(worker('w1', 5, 6));
+      view.refresh(s, 0);
+      const c = isoToScreen(5.5, 6.5);
+      expect(view.pick(c.sx, c.sy - 5)).toEqual({ kind: 'worker', id: 'w1' });
+      expect(view.pick(c.sx + 8 + 2, c.sy - 5)).toEqual({ kind: 'worker', id: 'w1' }); // slop
+    });
+
+    it('farmer fields carry a mark; in field-pick mode only the picked fields do', () => {
+      const { scene, live } = fakeScene();
+      const view = new FarmView(scene);
+      const s = farmWith({ id: 'b9', kind: 'barracks', x: 4, y: 4 });
+      const [f1, f2, f3] = s.fields;
+      s.workers.push(worker('w1', 5, 6, { job: { kind: 'farmer', crop: 'wheat', fieldIds: [f1.id, f2.id] } }));
+      view.refresh(s, 0);
+      const marks = () => live('mark-farmer').filter((o) => o.visible);
+      expect(marks()).toHaveLength(2);
+      view.setPickedFields([f3.id]);
+      view.refresh(s, 0);
+      expect(marks()).toHaveLength(1);
+      expect(Math.abs(marks()[0].x - isoToScreen(f3.x, f3.y).sx)).toBeLessThan(TILE_W / 2); // on f3's tile
+      view.setPickedFields(null);
+      view.refresh(s, 0);
+      expect(marks()).toHaveLength(2);
+    });
   });
 });

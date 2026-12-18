@@ -6,6 +6,7 @@ import type { GameEvent } from '../core/types';
 import type { GameController } from './controller';
 import { isoToScreen, nearestZoomIndex, placementAnchor, screenToIso, TILE_H, TILE_W, ZOOM_STEPS } from './iso';
 import { DEPTH, FarmView, type ObjectTap } from './render/farmView';
+import { toggleFieldPick } from './render/workerView';
 import { WeatherFx } from './render/weatherFx';
 
 export type Tool = 'hand' | 'plant' | 'water' | 'harvest' | 'tractor' | 'harvester';
@@ -39,6 +40,18 @@ export interface Placement {
 /** 'ok' = can be placed/bought now; 'expensive' = allowed but not affordable yet. */
 export interface PlacementZone { x: number; y: number; w: number; h: number; kind: 'ok' | 'expensive' }
 const ZONE_COLOR = { ok: 0x6abe30, expensive: 0xdf7126 };
+
+/**
+ * Field-pick mode (farmer's fields): a tap on a field toggles it (at most `max` selected) and calls `onChange`
+ * with the new list; selected fields are highlighted and carry the farmer mark. Other taps are ignored; the map
+ * still pans and zooms. `selected` is the starting selection.
+ */
+export interface FieldPick {
+  selected: string[];
+  max: number;
+  onChange(ids: string[]): void;
+}
+const PICK_COLOR = 0xfbf236;
 
 export interface FloatPart { text: string; icon?: string }
 
@@ -75,6 +88,8 @@ export class FarmScene extends Phaser.Scene {
   private zones!: Phaser.GameObjects.Graphics;
   private ghostImg!: Phaser.GameObjects.Image;
   private placement: Placement | null = null;
+  private fieldPick: FieldPick | null = null;
+  private pickGfx!: Phaser.GameObjects.Graphics;
   private ghostPt: Pt | null = null; // world point the ghost follows (hover / last touch)
   private picked: { x: number; y: number } | null = null; // two-step placement: chosen anchor
   private firstFrameOk = false;
@@ -109,6 +124,7 @@ export class FarmScene extends Phaser.Scene {
     this.highlight = this.add.graphics().setDepth(DEPTH.highlight);
     this.zones = this.add.graphics().setDepth(DEPTH.highlight);
     this.ghost = this.add.graphics().setDepth(DEPTH.highlight + 1);
+    this.pickGfx = this.add.graphics().setDepth(DEPTH.highlight);
     this.ghostImg = this.add.image(0, 0, 'bld-coop').setOrigin(0.5, 1).setAlpha(0.6).setDepth(DEPTH.highlight + 2)
       .setVisible(false);
     this.setupCamera();
@@ -150,6 +166,7 @@ export class FarmScene extends Phaser.Scene {
     this.view.refresh(this.controller.state, this.controller.generation);
     this.weather.set(this.controller.state.weather.kind);
     if (this.placement) { this.drawZones(); this.drawGhost(this.ghostPt); }
+    if (this.fieldPick) this.drawFieldPick();
     for (const e of this.controller.drainEvents()) this.events.emit(EV_GAME_EVENT, e as GameEvent);
   }
 
@@ -166,6 +183,51 @@ export class FarmScene extends Phaser.Scene {
     this.ghostImg.setVisible(false);
     if (p) this.highlight.clear();
     this.drawZones();
+  }
+
+  /** Field-pick mode on (see FieldPick) or off (null). Ends placement mode. */
+  setFieldPick(pick: FieldPick | null): void {
+    if (pick && this.placement) this.setPlacement(null);
+    this.fieldPick = pick ? { ...pick, selected: [...pick.selected] } : null;
+    this.view.setPickedFields(this.fieldPick?.selected ?? null);
+    this.highlight.clear();
+    this.refresh();
+    if (!pick) this.pickGfx.clear();
+  }
+
+  get fieldPicking(): boolean {
+    return this.fieldPick !== null;
+  }
+
+  /** Every field gets a faint outline (tappable), the selected ones a yellow fill. */
+  private drawFieldPick(): void {
+    const g = this.pickGfx;
+    g.clear();
+    const fp = this.fieldPick;
+    if (!fp) return;
+    for (const f of this.controller.state.fields) {
+      const pts = diamondPts(f.x, f.y);
+      if (fp.selected.includes(f.id)) {
+        g.fillStyle(PICK_COLOR, 0.35);
+        g.fillPoints(pts, true);
+        g.lineStyle(1, PICK_COLOR, 1);
+      } else {
+        g.lineStyle(1, 0xffffff, 0.6);
+      }
+      g.strokePoints(pts, true);
+    }
+  }
+
+  private toggleField(x: number, y: number): void {
+    const fp = this.fieldPick;
+    const occ = tileOccupant(this.controller.state, x, y);
+    if (!fp || occ?.kind !== 'field') return;
+    const next = toggleFieldPick(fp.selected, occ.field.id, fp.max);
+    if (!next) return;
+    fp.selected = next;
+    this.view.setPickedFields(next);
+    this.refresh();
+    fp.onChange([...next]);
   }
 
   private drawZones(): void {
@@ -365,7 +427,7 @@ export class FarmScene extends Phaser.Scene {
     this.pointers.set(p.id, { x: p.x, y: p.y });
     if (this.gesture === 'pinch') { this.updatePinch(); return; }
     if (this.gesture === 'pending' && Math.hypot(p.x - this.start.x, p.y - this.start.y) >= TAP_SLOP) {
-      const drag = !this.placement && (this.currentTool !== 'hand' || this.readyBuildingAt(this.start));
+      const drag = !this.placement && !this.fieldPick && (this.currentTool !== 'hand' || this.readyBuildingAt(this.start));
       this.gesture = drag ? 'drag' : 'pan';
       this.lastDragTile = -1;
       if (this.gesture === 'drag') { this.events.emit(EV_DRAG_START); this.dragOver(this.start); }
@@ -431,6 +493,7 @@ export class FarmScene extends Phaser.Scene {
   private tap(p: Pt): void {
     const t = this.tileAt(p);
     const w = this.toWorld(p);
+    if (this.fieldPick) { if (t) this.toggleField(t.x, t.y); return; }
     if (this.placement) {
       if (!t) return;
       const pl = this.placement;
