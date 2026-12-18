@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { BUILDINGS, WORKERS, WORKER_NAMES, XP, YEAR_MS } from '../../src/core/config';
+import { BUILDINGS, WORKERS, WORKER_LOOKS, WORKER_NAMES, XP, YEAR_MS } from '../../src/core/config';
+import { createRng } from '../../src/core/rng';
 import { buildBuilding } from '../../src/core/animals';
 import {
   assignJob, barracksOf, contractLeftMs, dismissWorker, hireCandidates, hireWorker, homeSpot, renewWorker,
@@ -88,6 +89,17 @@ describe('hiring', () => {
       expect(cs).toHaveLength(WORKERS.candidates);
       expect(new Set(cs.map((c) => c.name)).size).toBe(WORKERS.candidates);
       expect(cs.map((c) => c.name)).not.toContain(WORKER_NAMES[0]);
+    }
+  });
+  it('hireCandidates: looks differ pairwise within one draw (many seeds)', () => {
+    const s = farm(14);
+    for (let seed = 1; seed <= 500; seed++) {
+      const cs = hireCandidates(s, createRng(seed));
+      expect(new Set(cs.map((c) => c.look)).size, `seed ${seed}`).toBe(WORKERS.candidates);
+      for (const c of cs) expect(WORKER_LOOKS).toContain(c.look);
+    }
+    for (const seq of [[0], [0.99], [0.5]]) {
+      expect(new Set(hireCandidates(s, ctx(seq).rng).map((c) => c.look)).size).toBe(WORKERS.candidates);
     }
   });
 });

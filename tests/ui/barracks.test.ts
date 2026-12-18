@@ -69,6 +69,22 @@ describe('barracks panel', () => {
     t.c.dispose();
   });
 
+  it('a need shows together with the seasons left; at contract end only „Koniec umowy”', () => {
+    const t = setup(11);
+    t.addWorker({ need: 'feed', job: { kind: 'animals', buildingId: 'co' } });
+    t.addWorker({ name: 'Franek', need: 'input', job: { kind: 'miller', buildingId: 'mi' } });
+    t.addWorker({ name: 'Hela', contractUntilMs: t.c.state.timeMs, need: 'contract' });
+    openBarracksPanel(t.c, t.scene, 'bk');
+    const [a, b, c] = t.all('.worker-card');
+    expect(a.querySelector('.worker-need')!.textContent).toBe('Brak paszy');
+    expect(a.querySelector('.worker-left')!.textContent).toBe('Zostało: 4 pory roku');
+    expect(b.querySelector('.worker-need')!.textContent).toBe('Brak zboża');
+    expect(b.querySelector('.worker-left')).not.toBeNull();
+    expect(c.querySelector('.worker-need')!.textContent).toBe('Koniec umowy');
+    expect(c.querySelector('.worker-left')).toBeNull();
+    t.c.dispose();
+  });
+
   it('seasons left round up', () => {
     const t = setup();
     t.addWorker({ contractUntilMs: t.c.state.timeMs + SEASON_MS + TRANSITION_MS + 1 });
@@ -117,7 +133,7 @@ describe('barracks panel', () => {
     expect(t.c.state.workers[0].job).toEqual({ kind: 'animals', buildingId: 'co' });
     openBarracksPanel(t.c, t.scene, 'bk');
     const card = t.q('.worker-card')!;
-    expect((card.querySelector('img.job-icon') as HTMLImageElement)).not.toBeNull();
+    expect(card.querySelector('img.job-icon:not(.off)')).not.toBeNull();
     expect(card.textContent).toContain('Kurnik');
     openBuildingPanel(t.c, t.scene, 'co');
     expect(t.q('.works-here')!.textContent).toBe('Pracuje tu: Bartek');

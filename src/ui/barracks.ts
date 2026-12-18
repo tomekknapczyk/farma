@@ -5,7 +5,7 @@
  */
 import { CROPS, SEASON_MS, TRANSITION_MS, WORKERS } from '../core/config';
 import { getSeasonInfo } from '../core/seasons';
-import type { ActionResult, BuildingKind, CropId, GameState, Worker, WorkerCandidate, WorkerJob } from '../core/types';
+import type { ActionResult, BuildingKind, CropId, GameState, Worker, WorkerCandidate, WorkerJob, WorkerNeed } from '../core/types';
 import {
   assignJob, contractLeftMs, dismissWorker, hireCandidates, hireWorker, renewWorker, workerAt, workerSlots,
 } from '../core/workers';
@@ -45,18 +45,23 @@ function jobLine(s: GameState, w: Worker): HTMLElement {
   return el('div', 'worker-job', icon(`icon-job-${j.kind}`, 'job-icon'), el('span', '', b ? T.building[b.kind] : ''));
 }
 
-/** The need bubble with its word, or the seasons left. */
-function statusLine(s: GameState, w: Worker): HTMLElement {
-  const need = over(s, w) ? 'contract' : w.need;
-  if (need) {
-    let word = T.worker.need[need];
-    if (need === 'input' && w.job && w.job.kind !== 'farmer') {
-      const b = s.buildings.find((v) => v.id === (w.job as { buildingId: string }).buildingId);
-      word = (b && T.worker.input[b.kind]) ?? word;
-    }
-    return el('div', `worker-need need-${need}`, icon(`bubble-${need}`, 'need-icon'), el('span', '', word));
+/**
+ * While the contract runs: „Zostało: N pory roku” and, when there is one, the need bubble with its word.
+ * Once it is over: only „Koniec umowy”.
+ */
+function statusLines(s: GameState, w: Worker): HTMLElement[] {
+  if (over(s, w)) return [needLine(s, w, 'contract')];
+  const left = el('div', 'worker-left', el('span', '', T.barracks.left(seasonsLeft(s, w))));
+  return w.need ? [needLine(s, w, w.need), left] : [left];
+}
+
+function needLine(s: GameState, w: Worker, need: WorkerNeed): HTMLElement {
+  let word = T.worker.need[need];
+  if (need === 'input' && w.job && w.job.kind !== 'farmer') {
+    const b = s.buildings.find((v) => v.id === (w.job as { buildingId: string }).buildingId);
+    word = (b && T.worker.input[b.kind]) ?? word;
   }
-  return el('div', 'worker-left', el('span', '', T.barracks.left(seasonsLeft(s, w))));
+  return el('div', `worker-need need-${need}`, icon(`bubble-${need}`, 'need-icon'), el('span', '', word));
 }
 
 /** „Zostań na rok (1000)”: shown once the contract is over. */
@@ -103,7 +108,7 @@ export function openBarracksPanel(controller: GameController, scene: FarmScene, 
     for (const w of s.workers) {
       const card = el('div', `worker-card${over(s, w) ? ' over' : ''}`,
         btn({ icon: faceIcon(w), cls: 'worker-face', onTap: () => openWorkerPanel(controller, scene, w.id) }),
-        el('div', 'worker-info', el('div', 'worker-name', w.name), jobLine(s, w), statusLine(s, w)),
+        el('div', 'worker-info', el('div', 'worker-name', w.name), jobLine(s, w), ...statusLines(s, w)),
       );
       if (over(s, w)) {
         card.append(el('div', 'worker-end', stayBtn(controller, w),
@@ -174,7 +179,7 @@ export function openWorkerPanel(controller: GameController, scene: FarmScene, wo
     if (!w) { m.close(); return; }
     into.append(el('div', 'worker-card worker-top',
       icon(faceIcon(w), 'worker-hero'),
-      el('div', 'worker-info', jobLine(s, w), statusLine(s, w)),
+      el('div', 'worker-info', jobLine(s, w), ...statusLines(s, w)),
     ));
 
     if (over(s, w)) {

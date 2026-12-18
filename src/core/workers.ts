@@ -29,17 +29,23 @@ export function homeSpot(s: GameState): { x: number; y: number } {
   return { x: Math.min(MAP_SIZE - 1, b.x + 1), y: Math.min(MAP_SIZE - 1, b.y + 2) };
 }
 
-/** WORKERS.candidates different names (one rng draw per name, then one per look), unused ones first. */
+/**
+ * WORKERS.candidates different names (unused ones first) with pairwise different looks; per candidate one rng
+ * draw for the name, then one for the look (from the looks not yet given out in this draw).
+ */
 export function hireCandidates(s: GameState, rng: Rng): WorkerCandidate[] {
   const used = new Set(s.workers.map((w) => w.name));
   const pool = WORKER_NAMES.filter((n) => !used.has(n));
   for (const n of WORKER_NAMES) if (pool.length < WORKERS.candidates && !pool.includes(n)) pool.push(n);
   const pick = <T>(list: T[]): T => list[Math.min(Math.floor(rng.next() * list.length), list.length - 1)];
+  const looks = [...WORKER_LOOKS];
   const out: WorkerCandidate[] = [];
   while (out.length < WORKERS.candidates) {
     const name = pick(pool);
     pool.splice(pool.indexOf(name), 1);
-    out.push({ name, look: pick(WORKER_LOOKS) });
+    const look = looks.length > 0 ? pick(looks) : pick(WORKER_LOOKS);
+    looks.splice(looks.indexOf(look), 1);
+    out.push({ name, look });
   }
   return out;
 }
