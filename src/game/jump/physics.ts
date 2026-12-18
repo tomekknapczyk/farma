@@ -62,28 +62,38 @@ export interface JumpFence {
   passed: boolean;
 }
 
-export interface Run {
+/**
+ * The jumping horse, shared by the jump and cross-country runs (pressJump / substepJumper): position, height above
+ * the local ground, vertical speed and the buffered press.
+ */
+export interface Jumper {
   x: number;
   horseY: number;
   vy: number;
   onGround: boolean;
-  fences: JumpFence[];
-  clean: number;
-  finished: boolean;
   /** Elapsed run time (ms). */
   timeMs: number;
-  readonly speed: number;
-  readonly stars: number;
+  /** Time left (ms) on a press made in the air: > 0 at landing = jump again at once. */
+  bufferMs: number;
   /** Jump take-off speed (px/s) and gravity (px/s²) for the stars. */
   readonly v0: number;
   readonly g: number;
+}
+
+export interface Run extends Jumper {
+  fences: JumpFence[];
+  clean: number;
+  finished: boolean;
+  readonly speed: number;
+  readonly stars: number;
   /** The run finishes when the horse reaches this x. */
   readonly endX: number;
   /** Index of the first fence not yet passed. */
   next: number;
-  /** Time left (ms) on a press made in the air: > 0 at landing = jump again at once. */
-  bufferMs: number;
 }
+
+/** Horse body box relative to its centre x ([l, r) px) and the height of its lowest row above the ground. */
+export const HORSE_BODY = { l: BODY_L, r: BODY_R, bottom: BODY_BOTTOM } as const;
 
 /** Jump shape for 0..5 stars: peak height (px), air time (ms), take-off speed and gravity. */
 export function jumpParams(stars: number): { peak: number; airMs: number; v0: number; g: number } {
@@ -121,46 +131,85 @@ export function createRun(opts: { fences: number; speed: number; stars: number; 
  */
 export function stepRun(run: Run, dtMs: number, jumpPressed: boolean): void {
   if (run.finished || !(dtMs > 0)) return;
-  if (jumpPressed) {
-    if (run.onGround) {
-      run.onGround = false;
-      run.vy = run.v0;
-      run.bufferMs = 0;
-    } else {
-      run.bufferMs = JUMP.bufferMs;
-    }
-  }
+  if (jumpPressed) pressJump(run);
   let left = dtMs;
   while (left > 0 && !run.finished) {
     const ms = Math.min(left, JUMP.substepMs);
     left -= ms;
-    const t = ms / 1000;
-    run.timeMs += ms;
-    run.x += run.speed * t;
-    if (!run.onGround) {
-      run.horseY += run.vy * t - 0.5 * run.g * t * t;
-      run.vy -= run.g * t;
-      if (run.horseY <= 0) {
-        run.horseY = 0;
-        if (run.bufferMs > 0) { run.vy = run.v0; run.bufferMs = 0; } // buffered press: off again at once
-        else { run.vy = 0; run.onGround = true; }
-      }
-    }
-    if (run.bufferMs > 0) run.bufferMs = Math.max(0, run.bufferMs - ms);
+    substepJumper(run, ms, run.speed);
     checkFence(run);
     if (run.x >= run.endX) run.finished = true;
   }
 }
 
+/**
+ * A tap: take off from the ground, or in the air keep the press for `bufferMs` (jumps again on landing).
+ * The jumps and the competition use JUMP.bufferMs; cross-country keeps a press for the whole jump over a double's
+ * 1st log (CROSS). Returns true when the horse took off.
+ */
+export function pressJump(j: Jumper, bufferMs: number = JUMP.bufferMs): boolean {
+  if (j.onGround) {
+    j.onGround = false;
+    j.vy = j.v0;
+    j.bufferMs = 0;
+    return true;
+  }
+  j.bufferMs = bufferMs;
+  return false;
+}
+
+/**
+ * One physics substep (ms <= JUMP.substepMs): run right at `speed` px/s, fly, land (or bounce off a buffered press).
+ * Returns true when a buffered press took the horse off again at landing.
+ */
+export function substepJumper(j: Jumper, ms: number, speed: number): boolean {
+  let again = false;
+  const t = ms / 1000;
+  j.timeMs += ms;
+  j.x += speed * t;
+  if (!j.onGround) {
+    j.horseY += j.vy * t - 0.5 * j.g * t * t;
+    j.vy -= j.g * t;
+    if (j.horseY <= 0) {
+      j.horseY = 0;
+      if (j.bufferMs > 0) { j.vy = j.v0; j.bufferMs = 0; again = true; } // buffered press: off again at once
+      else { j.vy = 0; j.onGround = true; }
+    }
+  }
+  if (j.bufferMs > 0) j.bufferMs = Math.max(0, j.bufferMs - ms);
+  return again;
+}
+
+/**
+ * Whether the horse touches a bar at `barX` spanning [barX + l, barX + r) up to `height` above the ground:
+ * its body box overlaps the bar in x while the box bottom (`lift` above the hooves: HORSE_BODY.bottom for
+ * poles and logs the body must clear, 0 for water the hooves must not touch) is below `height`.
+ */
+export function touchesBar(j: Jumper, barX: number, l: number, r: number, height: number, lift: number): boolean {
+  return j.x + BODY_R > barX + l && j.x + BODY_L < barX + r && j.horseY + lift < height;
+}
+
+/** Whether the horse's body is completely past a bar whose far edge is at barX + r. */
+export function pastBar(j: Jumper, barX: number, r: number): boolean {
+  return j.x + BODY_L >= barX + r;
+}
+
+/**
+ * Horse x for a press with the most margin over a bar [barX + l, barX + r) at a constant run `speed`: the jump's
+ * peak lands over the middle of the overlap.
+ */
+export function idealTakeoffFor(j: Pick<Jumper, 'v0' | 'g'>, speed: number, barX: number, l: number, r: number): number {
+  const overlapCentre = barX + (l + r) / 2 - (BODY_L + BODY_R) / 2;
+  const airS = (2 * j.v0) / j.g;
+  return overlapCentre - (speed * airS) / 2;
+}
+
 function checkFence(run: Run): void {
   const f = run.fences[run.next];
   if (!f) return;
-  const pl = POLES[f.kind][0];
-  const pr = POLES[f.kind][1];
-  const bodyL = run.x + BODY_L;
-  const bodyR = run.x + BODY_R;
-  if (!f.hit && bodyR > f.x + pl && bodyL < f.x + pr && run.horseY + BODY_BOTTOM < f.height) f.hit = true;
-  if (bodyL >= f.x + pr) {
+  const [pl, pr] = POLES[f.kind];
+  if (!f.hit && touchesBar(run, f.x, pl, pr, f.height, BODY_BOTTOM)) f.hit = true;
+  if (pastBar(run, f.x, pr)) {
     f.passed = true;
     if (!f.hit) run.clean++;
     run.next++;
@@ -174,7 +223,5 @@ function checkFence(run: Run): void {
 export function idealTakeoffX(run: Run, i: number): number {
   const f = run.fences[i];
   const [pl, pr] = POLES[f.kind];
-  const overlapCentre = f.x + (pl + pr) / 2 - (BODY_L + BODY_R) / 2;
-  const airS = (2 * run.v0) / run.g;
-  return overlapCentre - (run.speed * airS) / 2;
+  return idealTakeoffFor(run, run.speed, f.x, pl, pr);
 }

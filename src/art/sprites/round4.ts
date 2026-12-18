@@ -419,7 +419,7 @@ function fence(kind: 'rail' | 'oxer', down: boolean): PixelSprite {
 // with spectators and flags, the white arena fence, and the grass the horse runs on.
 // ---------------------------------------------------------------------------------------------
 
-interface BgLook {
+export interface BgLook {
   sky: string[]; // top to horizon bands
   cloud: [string, string];
   hill: [string, string];
@@ -431,7 +431,7 @@ interface BgLook {
   dots: string[]; // flowers / leaves / snow sparkles in the grass
   snow: boolean;
 }
-const BG: Record<string, BgLook> = {
+export const BG: Record<string, BgLook> = {
   spring: { sky: ['L', 'L', 'C', 'C', 'P'], cloud: ['w', 'P'], hill: ['g', 'd'], tree: ['G', 'g', 'D'], trunk: 'B', grass: ['G', 'g', 'D'], lane: ['a', 'g'], roof: ['r', 'w'], dots: ['q', 'y', 'w'], snow: false },
   summer: { sky: ['l', 'L', 'L', 'C', 'C'], cloud: ['w', 'P'], hill: ['g', 'a'], tree: ['g', 'D', 'c'], trunk: 'B', grass: ['g', 'G', 'D'], lane: ['t', 'a'], roof: ['l', 'w'], dots: ['y', 'R', 'w'], snow: false },
   autumn: { sky: ['L', 'C', 'P', 'P', 's'], cloud: ['w', 'P'], hill: ['a', 'A'], tree: ['y', 'o', 'r'], trunk: 'p', grass: ['a', 'g', 'O'], lane: ['t', 'A'], roof: ['r', 'w'], dots: ['o', 'y', 'r'], snow: false },

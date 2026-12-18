@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import {
-  BACKUP_V1_KEY, BACKUP_V2_KEY, BACKUP_V3_KEY, CORRUPT_KEY, deserialize, loadGame, migrate, peekVersion, SAVE_KEY, saveGame, serialize,
+  BACKUP_V1_KEY, BACKUP_V2_KEY, BACKUP_V3_KEY, BACKUP_V4_KEY, CORRUPT_KEY, deserialize, loadGame, migrate, peekVersion, SAVE_KEY, saveGame, serialize,
 } from '../../src/core/save';
 import { levelThreshold } from '../../src/core/economy';
 import { HORSE_NAMES, WORKER_NAMES } from '../../src/core/config';
@@ -21,12 +21,12 @@ function fakeStore(init: Record<string, string> = {}) {
   };
 }
 
-describe('v1 -> v2 -> v3 -> v4 migration on the parent save', () => {
+describe('v1 -> v2 -> v3 -> v4 -> v5 migration on the parent save', () => {
   const s = deserialize(RAW)!;
 
-  it('deserializes to a v4 state with nothing existing changed', () => {
+  it('deserializes to a v5 state with nothing existing changed', () => {
     expect(s).not.toBeNull();
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(5);
     expect(s.level).toBe(5);
     expect(s.xp).toBe(3487); // normalizeProgress runs in loadGame/importSave, not in deserialize
     expect(s.coins).toBe(11);
@@ -75,7 +75,7 @@ describe('v1 -> v2 -> v3 -> v4 migration on the parent save', () => {
     expect(again.animals.map((a) => a.name)).toEqual(s.animals.map((a) => a.name));
   });
 
-  it('the migrated save round-trips as v4', () => {
+  it('the migrated save round-trips as v5', () => {
     expect(deserialize(serialize(s))).toEqual(s);
   });
 
@@ -98,7 +98,7 @@ describe('v1 -> v2 -> v3 -> v4 migration on the parent save', () => {
     const st = fakeStore({ [SAVE_KEY]: RAW });
     const r = loadGame(st, 1);
     expect(r.readOnly).toBe(false);
-    expect(r.state.version).toBe(4);
+    expect(r.state.version).toBe(5);
     expect(r.state.level).toBe(5);
     expect(r.state.coins).toBe(11);
     expect(r.state.fields).toHaveLength(64);
@@ -106,6 +106,7 @@ describe('v1 -> v2 -> v3 -> v4 migration on the parent save', () => {
     expect(r.state.rosettes).toEqual({ gold: 0, silver: 0, bronze: 0 });
     expect(r.state.workers).toEqual([]);
     expect(st.data[BACKUP_V3_KEY]).toBe(RAW);
+    expect(st.data[BACKUP_V4_KEY]).toBe(RAW);
     for (const [k, v] of Object.entries(V1.storage)) expect(r.state.storage[k as keyof typeof r.state.storage]).toBe(v);
     expect(r.state.xp).toBe(3575);
     expect(st.data[BACKUP_V1_KEY]).toBe(RAW);
@@ -123,6 +124,7 @@ describe('v1 -> v2 -> v3 -> v4 migration on the parent save', () => {
     loadGame(st2, 1);
     expect(st2.setItem.mock.calls.filter(([k]) => k === BACKUP_V1_KEY)).toHaveLength(1);
     expect(st2.setItem.mock.calls.filter(([k]) => k === BACKUP_V2_KEY)).toHaveLength(1);
+    expect(st2.setItem.mock.calls.filter(([k]) => k === BACKUP_V4_KEY)).toHaveLength(1);
   });
 
   it('a second loadGame does not overwrite the v2 backup', () => {
@@ -131,12 +133,13 @@ describe('v1 -> v2 -> v3 -> v4 migration on the parent save', () => {
     expect(st.data[BACKUP_V2_KEY]).toBe('older backup');
   });
 
-  it('migrate only adds workers to a v3 object, and does not touch a v4 object', () => {
-    expect(migrate({ version: 3, foo: 1 })).toEqual({ version: 4, foo: 1, workers: [] });
-    const v4 = { version: 4, foo: 1 };
-    expect(migrate(v4)).toEqual({ version: 4, foo: 1 });
+  it('migrate only adds workers to a v3 object, and does not touch a v5 object', () => {
+    expect(migrate({ version: 3, foo: 1 })).toEqual({ version: 5, foo: 1, workers: [] });
+    expect(migrate({ version: 4, foo: 1 })).toEqual({ version: 5, foo: 1 });
+    const v5 = { version: 5, foo: 1 };
+    expect(migrate(v5)).toEqual({ version: 5, foo: 1 });
     const m = migrate(JSON.parse(RAW));
-    expect(m.version).toBe(4);
+    expect(m.version).toBe(5);
     expect((m.storage as Record<string, number>).wheat).toBe(598);
   });
 
@@ -158,6 +161,7 @@ describe('v1 -> v2 -> v3 -> v4 migration on the parent save', () => {
     expect(peekVersion(RAW)).toBe(1);
     expect(peekVersion('{"version":3}')).toBe(3);
     expect(peekVersion('{"version":4}')).toBe(4);
+    expect(peekVersion('{"version":5}')).toBe(5);
     expect(peekVersion('{oops')).toBeNull();
     expect(peekVersion('[1]')).toBeNull();
     expect(peekVersion('{"version":"2"}')).toBeNull();
@@ -209,7 +213,7 @@ describe('v2 -> v3 migration', () => {
   it('keeps every v2 value and adds the v3 defaults', () => {
     const s = deserialize(RAW2)!;
     expect(s).not.toBeNull();
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(5);
     for (const k of Object.keys(V2)) {
       if (k === 'version' || k === 'animals') continue;
       expect((s as unknown as Record<string, unknown>)[k]).toEqual(V2[k]);
@@ -240,7 +244,7 @@ describe('v2 -> v3 migration', () => {
     const r = loadGame(st, 1);
     expect(r.readOnly).toBe(false);
     expect(r.state.level).toBe(12);
-    expect(r.state.version).toBe(4);
+    expect(r.state.version).toBe(5);
     expect(st.data[BACKUP_V2_KEY]).toBe(RAW2);
     expect(st.data[BACKUP_V1_KEY]).toBeUndefined();
     expect(st.data[SAVE_KEY]).toBe(RAW2);
@@ -251,7 +255,7 @@ describe('v2 -> v3 migration', () => {
     expect(st2.data[BACKUP_V2_KEY]).toBe('older');
   });
 
-  it('loadGame on a v4 save writes no backup', () => {
+  it('loadGame on a v5 save writes no backup', () => {
     const st = fakeStore();
     saveGame(st, createInitialState(1));
     st.setItem.mockClear();
@@ -266,9 +270,9 @@ describe('v2 -> v3 migration', () => {
   });
 });
 
-describe('newer save (v5)', () => {
+describe('newer save (v6)', () => {
   it('is read-only and nothing is written', () => {
-    const raw = JSON.stringify({ ...createInitialState(1), version: 5, coins: 777 });
+    const raw = JSON.stringify({ ...createInitialState(1), version: 6, coins: 777 });
     const st = fakeStore({ [SAVE_KEY]: raw });
     const r = loadGame(st, 1);
     expect(r.readOnly).toBe(true);
@@ -302,7 +306,7 @@ describe('v3 -> v4 migration', () => {
 
   it('keeps every v3 value (horses, trophies, gear) and adds workers', () => {
     const s = deserialize(RAW3)!;
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(5);
     expect(s.workers).toEqual([]);
     for (const k of Object.keys(V3)) {
       if (k === 'version') continue;
@@ -342,7 +346,7 @@ function workerSave() {
     { id: 'b3', kind: 'stable', x: 10, y: 8, upgraded: false, trough: 0 },
   );
   s.workers = [{
-    id: 'w1', name: 'Ala', look: 'beret', contractUntilMs: 5_000_000, job: { kind: 'animals', buildingId: 'b2' },
+    id: 'w1', name: 'Ala', look: 'beret', contractUntilMs: 5_000_000, job: { kind: 'animals', species: 'chicken' },
     x: 5.5, y: 6, tx: 8, ty: 9, nextActMs: 100, need: 'feed', working: true,
   }, {
     id: 'w2', name: 'Bolek', look: 'cap', contractUntilMs: 6_000_000,
@@ -352,7 +356,7 @@ function workerSave() {
   return s;
 }
 
-describe('v4 workers', () => {
+describe('v5 workers', () => {
   it('round-trips', () => {
     const s = workerSave();
     expect(deserialize(serialize(s))).toEqual(s);
@@ -366,7 +370,7 @@ describe('v4 workers', () => {
 
   it('repairs name, look, job (missing building, removed field) instead of rejecting the farm', () => {
     const s = load((w) => {
-      w[0].name = 42; w[0].look = 'crown'; w[0].job = { kind: 'animals', buildingId: 'gone' };
+      w[0].name = 42; w[0].look = 'crown'; w[0].job = { kind: 'animals', species: 'dragon' };
       w[1].job = { kind: 'farmer', crop: 'wheat', fieldIds: ['f1', 'f2', 'f99'] };
     })!;
     expect(s).not.toBeNull();
@@ -382,16 +386,28 @@ describe('v4 workers', () => {
     expect(a.workers[0].name).toBe(b.workers[0].name);
   });
 
-  it('job of the wrong building kind, unknown crop, or only removed fields -> null', () => {
+  it('horse or v4-shaped keeper job, unknown crop, or only removed fields -> null', () => {
     const s = load((w) => {
-      w[0].job = { kind: 'animals', buildingId: 'b3' }; // stable
+      w[0].job = { kind: 'animals', species: 'horse' }; // horses stay with the player
       w[1].job = { kind: 'farmer', crop: 'bananas', fieldIds: ['f1'] };
     })!;
     expect(s.workers.map((w) => w.job)).toEqual([null, null]);
     const t = load((w) => { w[1].job = { kind: 'farmer', crop: 'wheat', fieldIds: ['nope'] }; })!;
     expect(t.workers[1].job).toBeNull();
-    const u = load((w) => { w[0].job = { kind: 'miller', buildingId: 'b2' }; w[1].job = 'x'; })!;
+    const u = load((w) => { w[0].job = { kind: 'animals', buildingId: 'b2' }; w[1].job = 'x'; })!;
     expect(u.workers.map((w) => w.job)).toEqual([null, null]);
+  });
+
+  it('repairs v5 jobs: extra keys dropped, a second keeper of a species or a second miller -> null', () => {
+    const s = load((w) => {
+      w[0].job = { kind: 'miller', buildingId: 'b2' };
+      w[1].job = { kind: 'animals', species: 'cow', extra: 1 };
+      w.push({ ...w[0], id: 'w3', job: { kind: 'miller' } }, { ...w[0], id: 'w4', job: { kind: 'animals', species: 'cow' } },
+        { ...w[0], id: 'w5', job: { kind: 'animals', species: 'sheep' } });
+    })!;
+    expect(s.workers.map((w) => w.job)).toEqual([
+      { kind: 'miller' }, { kind: 'animals', species: 'cow' }, null, null, { kind: 'animals', species: 'sheep' },
+    ]);
   });
 
   it('position off the map or not finite -> home spot in front of the barracks; target follows; numbers -> timeMs; bad need -> null', () => {
@@ -423,5 +439,78 @@ describe('v4 workers', () => {
     expect(deserialize(JSON.stringify(o))!.workers).toEqual([]);
     const s = load((w) => { delete w[0].id; })!;
     expect(s.workers.map((w) => w.id)).toEqual(['w2']);
+  });
+});
+
+/** A v4 save as the v3b game writes it: keepers and a miller tied to one building each. */
+function v4WorkerSave() {
+  const o = JSON.parse(serialize(workerSave()));
+  o.version = 4;
+  o.level = 14;
+  o.buildings.push(
+    { id: 'b4', kind: 'coop', x: 12, y: 8, upgraded: false, trough: 0 },
+    { id: 'b5', kind: 'barn', x: 0, y: 10, upgraded: false, trough: 0 },
+    { id: 'b6', kind: 'mill', x: 12, y: 12, upgraded: false, trough: 0, proc: { queued: 0, progressMs: 0, ready: 0 } },
+  );
+  const base = o.workers[0];
+  o.workers = [
+    { ...base, id: 'w1', job: { kind: 'animals', buildingId: 'b2' } },
+    { ...base, id: 'w2', job: { kind: 'animals', buildingId: 'b4' } },
+    { ...base, id: 'w3', job: { kind: 'animals', buildingId: 'b5' } },
+    { ...base, id: 'w4', job: { kind: 'miller', buildingId: 'b6' } },
+    { ...base, id: 'w5', job: { kind: 'farmer', crop: 'wheat', fieldIds: ['f1', 'f2'] } },
+    { ...base, id: 'w6', job: { kind: 'animals', buildingId: 'gone' } },
+  ];
+  return o;
+}
+
+describe('v4 -> v5 migration (workers)', () => {
+  it('keeper of a building -> keeper of its species; second of a species, removed building -> null', () => {
+    const s = deserialize(JSON.stringify(v4WorkerSave()))!;
+    expect(s.version).toBe(5);
+    expect(s.workers.map((w) => w.job)).toEqual([
+      { kind: 'animals', species: 'chicken' }, null, { kind: 'animals', species: 'cow' }, { kind: 'miller' },
+      { kind: 'farmer', crop: 'wheat', fieldIds: ['f1', 'f2'] }, null,
+    ]);
+  });
+  it('migrate alone maps the jobs (pen -> sheep, second miller -> null, dairy ok)', () => {
+    const o = v4WorkerSave();
+    o.buildings.push({ id: 'b7', kind: 'pen', x: 0, y: 0, upgraded: false, trough: 0 },
+      { id: 'b8', kind: 'dairy', x: 2, y: 0, upgraded: false, trough: 0, proc: { queued: 0, progressMs: 0, ready: 0 } });
+    o.workers = [
+      { id: 'w1', job: { kind: 'animals', buildingId: 'b7' } },
+      { id: 'w2', job: { kind: 'miller', buildingId: 'b8' } },
+      { id: 'w3', job: { kind: 'miller', buildingId: 'b6' } },
+      { id: 'w4', job: null },
+    ];
+    const m = migrate(o) as { version: number; workers: { job: unknown }[] };
+    expect(m.version).toBe(5);
+    expect(m.workers.map((w) => w.job)).toEqual([{ kind: 'animals', species: 'sheep' }, { kind: 'miller' }, null, null]);
+  });
+  it('everything but the jobs stays as it was', () => {
+    const o = v4WorkerSave();
+    const s = deserialize(JSON.stringify(o))! as unknown as Record<string, unknown>;
+    for (const k of Object.keys(o)) if (k !== 'version' && k !== 'workers') expect(s[k]).toEqual(o[k]);
+    (s.workers as Record<string, unknown>[]).forEach((w, i) => {
+      for (const [k, v] of Object.entries(o.workers[i] as Record<string, unknown>)) if (k !== 'job') expect(w[k]).toEqual(v);
+    });
+  });
+  it('loadGame: v4 text backed up once under BACKUP_V4_KEY, older backups untouched, save not rewritten', () => {
+    const RAW4 = JSON.stringify(v4WorkerSave());
+    const st = fakeStore({ [SAVE_KEY]: RAW4 });
+    const r = loadGame(st, 1);
+    expect(r.readOnly).toBe(false);
+    expect(r.state.version).toBe(5);
+    expect(st.data[BACKUP_V4_KEY]).toBe(RAW4);
+    expect(st.data[BACKUP_V3_KEY]).toBeUndefined();
+    expect(st.data[SAVE_KEY]).toBe(RAW4);
+    loadGame(st, 1);
+    expect(st.setItem.mock.calls.filter(([k]) => k === BACKUP_V4_KEY)).toHaveLength(1);
+    const st2 = fakeStore({ [SAVE_KEY]: RAW4, [BACKUP_V4_KEY]: 'older' });
+    loadGame(st2, 1);
+    expect(st2.data[BACKUP_V4_KEY]).toBe('older');
+  });
+  it('BACKUP_V4_KEY', () => {
+    expect(BACKUP_V4_KEY).toBe('farma.save.backup-v4');
   });
 });

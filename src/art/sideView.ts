@@ -11,6 +11,12 @@ export type SideBreed = (typeof SIDE_BREEDS)[number];
 export type SideFrame = 'run0' | 'run1' | 'run2' | 'run3' | 'jump';
 export type SideSeason = 'spring' | 'summer' | 'autumn' | 'winter';
 export type FenceKind = 'rail' | 'oxer';
+/** v3c training art (round 6). */
+export type FlagSide = 'far' | 'near';
+export type CrossArtKind = 'log' | 'ditch' | 'double' | 'hill';
+export type TreatArtKind = 'carrot' | 'apple' | 'sugar' | 'stone' | 'boot' | 'thistle';
+export const TRAIN_ICONS = ['jumps', 'slalom', 'cross', 'treats'] as const;
+export type TrainIcon = (typeof TRAIN_ICONS)[number];
 
 export const SIDE_VIEW = {
   horse: {
@@ -67,4 +73,67 @@ export const SIDE_VIEW = {
     /** Row the horse's and fences' bottom edge stands on (sprite y with origin (0.5, 1)). */
     groundY: 106,
   },
+  /**
+   * Slalom flags (v3c 4.4): 'far' = red with a white arrow up (pass above, on the far lane), 'near' = blue with a
+   * white arrow down (pass below, on the near lane); the pole is striped in the flag's colour too. Origin (0.5, 1):
+   * the pole's centre is the sprite's centre column (`poleX` = w / 2), so x = flag.x and y = its ground line.
+   * `wobble` = the same flag leaning in the run direction (top 3 px to the right), same size: swap the texture
+   * back and forth for a few hundred ms after a wrong-side pass.
+   */
+  flag: {
+    key: (side: FlagSide, wobble = false): string => `flag-${side}${wobble ? '-wobble' : ''}`,
+    w: 32,
+    h: 30,
+    poleX: 16,
+    /** Rows of the cloth (with its outline), for a hit flash or a check mark next to it. */
+    clothY: [1, 12] as const,
+  },
+  /**
+   * Suggested slalom layout on a 120-px-high field (the jump/cross backgrounds): the flags stand on the background's
+   * ground line, the far lane's horse 8 px higher (drawn behind the flags), the near lane's 8 px lower (in front).
+   * y of the horse's bottom edge = nearGroundY + lane × (farGroundY − nearGroundY), lane from the Slalom run.
+   */
+  slalom: { flagGroundY: 106, farGroundY: 98, nearGroundY: 114 },
+  /**
+   * Cross-country obstacles (v3c 4.5). Geometry matches CROSS in game/train/cross.ts (tests check it).
+   * - log / double (`w` 16): bar [x + l, x + r) = sprite columns 2..13 around the centre; `topY` = top row of the
+   *   highest log's near end at column `topX` (h − 10 = the bar height). Down variants (same size): the top log lies
+   *   on the ground; `downTopY` = top row at `topX` then. Origin (0.5, 1), bottom row = ground.
+   * - ditch (`w` 32): water trench across the lane, partly below the ground line: place with origin
+   *   (0.5, `originY`) so sprite row `groundRow` sits on the ground (like the horse's hoof row). Water columns
+   *   `waterX` (= CROSS.ditch [l, r) around the centre) on the ground row. No down variant (a splash is a scene effect).
+   * - hill (`w` = CROSS.hill.len): origin (0.5, 1) at the hill's centre x on the ground line; the top opaque row of
+   *   column c is `h − round(CROSS.hill.h × sin(π (c + 0.5) / w))` (where that is < h), so the hooves drawn at
+   *   ground − terrainAt run on its surface.
+   * Seasonal looks: use `textureFor(key, season)` (hill and ditch have @spring/@autumn/@winter, logs a @winter snow cap;
+   * the base key is the summer look).
+   */
+  cross: {
+    key: (kind: CrossArtKind, down = false): string => `cross-${kind}${down ? '-down' : ''}`,
+    log: { w: 16, h: 16, topX: 9, topY: 6, downTopY: 7 },
+    double: { w: 16, h: 16, topX: 13, topY: 6, downTopY: 11 },
+    ditch: { w: 32, h: 14, groundRow: 9, originY: 10 / 14, waterX: [4, 27] as const },
+    hill: { w: 72, h: 12 },
+  },
+  /** Cross-country backgrounds: meadow with a forest edge, 320x120, tile in x, same ground line as `bg`. */
+  crossBg: {
+    key: (season: SideSeason): string => `cross-bg-${season}`,
+    w: 320,
+    h: 120,
+    groundY: 106,
+  },
+  /**
+   * Treats game items (v3c 4.6): 12x12, origin (0.5, 0.5) at the item's centre (hitbox ± TREATS.itemHalf = 6).
+   * Good: carrot, apple, sugar cube; junk: stone, old boot (with stink lines), thistle.
+   */
+  item: {
+    key: (kind: TreatArtKind): string =>
+      kind === 'carrot' || kind === 'apple' || kind === 'sugar' ? `treat-${kind}` : `junk-${kind}`,
+    w: 12,
+    h: 12,
+  },
+  /** Small pop-up effects (origin (0.5, 1), float up and fade): a heart for a caught treat, „−1” for junk. */
+  fx: { heart: 'fx-heart', minusOne: 'fx-minus1' },
+  /** Training choice icons (12x12, DOM/UI like the other icons). */
+  trainIcon: (kind: TrainIcon): string => `icon-train-${kind}`,
 } as const;

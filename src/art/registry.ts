@@ -8,6 +8,7 @@ import { ROUND2 } from './sprites/round2';
 import { ROUND3 } from './sprites/round3';
 import { ROUND4 } from './sprites/round4';
 import { BUBBLES, ROUND5, WORKER_FRAMES, WORKER_LOOKS } from './sprites/round5';
+import { ROUND6, ROUND6_BASE_KEYS } from './sprites/round6';
 
 const CROPS = ['wheat', 'carrot', 'corn', 'pumpkin', 'potato', 'sunflower', 'strawberry'];
 const BREEDS = ['pony', 'arabian', 'friesian', 'haflinger', 'appaloosa'];
@@ -55,8 +56,14 @@ export const ROUND5_KEYS: readonly string[] = [
   'mark-farmer',
 ];
 
+/**
+ * v3c keys (round 6): slalom flags, cross-country obstacles and backgrounds, treats game items, training icons and
+ * pop-up effects. Real art directly; hill, ditch and logs have `@season` looks (see SIDE_VIEW.cross).
+ */
+export const ROUND6_KEYS: readonly string[] = ROUND6_BASE_KEYS;
+
 /** Every texture key the game draws (seasonal `@` variants not listed). */
-export const TEXTURE_KEYS: readonly string[] = [...PLACEHOLDER_KEYS, ...ROUND4_KEYS, ...ROUND5_KEYS];
+export const TEXTURE_KEYS: readonly string[] = [...PLACEHOLDER_KEYS, ...ROUND4_KEYS, ...ROUND5_KEYS, ...ROUND6_KEYS];
 
 /** All pixel-map art: placeholders, overridden key by key by the real art rounds (registered later). */
 export const SPRITES: Record<string, PixelSprite> = {
@@ -66,6 +73,7 @@ export const SPRITES: Record<string, PixelSprite> = {
   ...Object.fromEntries(ROUND3.map((sp) => [sp.key, sp])),
   ...Object.fromEntries(ROUND4.map((sp) => [sp.key, sp])),
   ...Object.fromEntries(ROUND5.map((sp) => [sp.key, sp])),
+  ...Object.fromEntries(ROUND6.map((sp) => [sp.key, sp])),
 };
 
 /** Every key that has art: all sprites (incl. seasonal `key@season` variants) plus manifest PNGs. */

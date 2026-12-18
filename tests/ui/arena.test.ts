@@ -2,9 +2,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-const launches: { data: { horseId: string; mode: string; onFinish(n: number): void; onCancel(): void }; modalOpen: boolean }[] = [];
-vi.mock('../../src/game/JumpScene', () => ({
+type Launch = { horseId: string; mode?: string; kind?: string; onFinish(score: number, max: number): void; onCancel(): void };
+const launches: { data: Launch; modalOpen: boolean }[] = [];
+vi.mock('../../src/game/launch', () => ({
   launchJump: (_scene: unknown, data: never) => { launches.push({ data, modalOpen: !!document.querySelector('.backdrop') }); },
+  launchTraining: (_scene: unknown, data: never) => { launches.push({ data, modalOpen: !!document.querySelector('.backdrop') }); },
 }));
 import { SEASON_MS, TRAINING, TRANSITION_MS } from '../../src/core/config';
 import { newHorseFields } from '../../src/core/state';
@@ -59,18 +61,91 @@ describe('arena panel', () => {
     c.dispose();
   });
 
-  it('Trening closes the panel, runs the mini-game and books the clean jumps', () => {
+  it('shows the four trainings with icons: Skoki, Slalom, Cross, Przysmaki', () => {
+    const { c, horse } = setup();
+    horse('h1', 'Iskra');
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    const btns = [...document.querySelectorAll('.btn.arena-train')] as HTMLElement[];
+    expect(btns.map((b) => b.querySelector('.btn-label')?.textContent)).toEqual(['Skoki', 'Slalom', 'Cross', 'Przysmaki']);
+    for (const b of btns) {
+      expect(b.querySelector('img.btn-icon')).not.toBeNull();
+      expect(b.classList.contains('disabled')).toBe(false);
+    }
+    c.dispose();
+  });
+
+  it('„Slalom” launches the slalom training; onFinish(5, 10) books 4 points (skill and XP)', () => {
     const { c, horse, q } = setup();
     const a = horse('h1', 'Iskra');
     openArenaPanel(c, {} as FarmScene, 'ar');
-    q('.btn.arena-train').click();
+    const xp0 = c.state.xp;
+    q('.btn.arena-train.train-slalom').click();
     expect(launches).toHaveLength(1);
     expect(launches[0].modalOpen).toBe(false);
-    expect(launches[0].data).toMatchObject({ horseId: 'h1', mode: 'training' });
-    launches[0].data.onFinish(6);
+    expect(launches[0].data).toMatchObject({ horseId: 'h1', kind: 'slalom' });
+    launches[0].data.onFinish(5, 10);
+    expect(a.skill).toBe(4);
+    expect(c.state.xp - xp0).toBe(4);
+    expect(document.querySelector('.toast')?.textContent ?? '').toContain('Punkty: 4/8');
+    c.dispose();
+  });
+
+  it('the rest after any training blocks all four trainings', () => {
+    const { c, horse, q } = setup();
+    horse('h1', 'Iskra');
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    q('.btn.arena-train.train-treats').click();
+    expect(launches[0].data).toMatchObject({ horseId: 'h1', kind: 'treats' });
+    launches[0].data.onFinish(12, 12);
+    const btns = [...document.querySelectorAll('.btn.arena-train')] as HTMLElement[];
+    expect(btns).toHaveLength(4);
+    for (const b of btns) expect(b.classList.contains('disabled')).toBe(true);
+    expect(q('.arena-rest').textContent).toContain('Odpoczywa 15:00');
+    q('.btn.arena-train.train-cross').click();
+    expect(launches).toHaveLength(1);
+    c.dispose();
+  });
+
+  it('a training left with „Wyjdź” consumes nothing', () => {
+    const { c, horse, q } = setup();
+    const a = horse('h1', 'Iskra');
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    q('.btn.arena-train.train-cross').click();
+    launches[0].data.onCancel();
+    expect(a.skill).toBe(0);
+    expect(a.trainAtMs ?? 0).toBe(0);
+    expect(q('.btn.arena-train.train-cross').classList.contains('disabled')).toBe(false);
+    c.dispose();
+  });
+
+  it('Skoki closes the panel, runs the jumps and books points', () => {
+    const { c, horse, q } = setup();
+    const a = horse('h1', 'Iskra');
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    q('.btn.arena-train.train-jumps').click();
+    expect(launches).toHaveLength(1);
+    expect(launches[0].modalOpen).toBe(false);
+    expect(launches[0].data).toMatchObject({ horseId: 'h1', kind: 'jumps' });
+    launches[0].data.onFinish(6, 8);
     expect(a.skill).toBe(6);
     expect(a.trainAtMs).toBe(c.state.timeMs + TRAINING.restMs);
     expect(document.querySelector('.btn.arena-train')).not.toBeNull(); // panel back
+    c.dispose();
+  });
+
+  it('the max comes from the scene: 13 of 13 → 8 points, 6 of 13 → 4', () => {
+    const { c, horse, q } = setup();
+    const a = horse('h1', 'Iskra', { skill: 100 });
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    q('.btn.arena-train').click();
+    launches[0].data.onFinish(13, 13);
+    expect(a.skill).toBe(108);
+    a.trainAtMs = 0;
+    closeModal();
+    openArenaPanel(c, {} as FarmScene, 'ar');
+    q('.btn.arena-train').click();
+    launches[1].data.onFinish(6, 13); // round(8 * 6 / 13) = 4
+    expect(a.skill).toBe(112);
     c.dispose();
   });
 
@@ -83,7 +158,7 @@ describe('arena panel', () => {
     expect(c.state.competition).toEqual({ year: 0, season: 'spring', done: false });
     expect(launches[0].data.mode).toBe('competition');
     expect(launches[0].modalOpen).toBe(false);
-    launches[0].data.onFinish(12);
+    launches[0].data.onFinish(12, 12);
     expect(c.state.trophies).toHaveLength(1);
     const place = c.state.trophies[0].place;
     expect(q('.result-place').textContent).toBe(`${place}. miejsce!`);
@@ -151,7 +226,7 @@ describe('arena panel', () => {
     expect(q('.btn.comp-finish').textContent).toContain('Iskra');
     q('.btn.comp-finish').click();
     expect(launches[1].data.horseId).toBe('h1');
-    launches[1].data.onFinish(10);
+    launches[1].data.onFinish(10, 12);
     expect(c.state.trophies[0].horseName).toBe('Iskra');
     q('.btn.result-ok').click();
     expect(document.querySelector('.btn.arena-train')).not.toBeNull();
@@ -179,7 +254,7 @@ describe('arena panel', () => {
     expect(q('.btn.comp-finish').textContent).toContain('Mewa');
     q('.btn.comp-finish').click();
     expect(launches[1].data.horseId).toBe('h2');
-    launches[1].data.onFinish(10);
+    launches[1].data.onFinish(10, 12);
     expect(c.state.trophies[0].horseName).toBe('Mewa');
     c.dispose();
   });

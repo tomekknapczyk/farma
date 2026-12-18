@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { validateSprite, type PixelSprite } from '../../src/art/pixelmap';
 import { PLACEHOLDERS } from '../../src/art/sprites/placeholders';
-import { PLACEHOLDER_KEYS, ROUND4_KEYS, ROUND5_KEYS, SPRITES, TEXTURE_KEYS, textureFor } from '../../src/art/registry';
+import { PLACEHOLDER_KEYS, ROUND4_KEYS, ROUND5_KEYS, ROUND6_KEYS, SPRITES, TEXTURE_KEYS, textureFor } from '../../src/art/registry';
 import { PALETTE } from '../../src/art/palette';
 import { ROUND1 } from '../../src/art/sprites/round1';
 import { ROUND2 } from '../../src/art/sprites/round2';
 import { ROUND3 } from '../../src/art/sprites/round3';
 import { ROUND4 } from '../../src/art/sprites/round4';
 import { BUBBLES, ROUND5, WORKER_FRAMES, WORKER_LOOKS, WORKER_SIZE } from '../../src/art/sprites/round5';
+import { ROUND6 } from '../../src/art/sprites/round6';
 import { WORKER_LOOKS as CORE_LOOKS } from '../../src/core/config';
 import { SIDE_BREEDS, SIDE_VIEW } from '../../src/art/sideView';
 
@@ -30,7 +31,7 @@ describe('validateSprite', () => {
 
 describe('placeholders', () => {
   it('every v1-v2 key has a valid placeholder (v3a keys are drawn as real art directly)', () => {
-    expect(TEXTURE_KEYS).toEqual([...PLACEHOLDER_KEYS, ...ROUND4_KEYS, ...ROUND5_KEYS]);
+    expect(TEXTURE_KEYS).toEqual([...PLACEHOLDER_KEYS, ...ROUND4_KEYS, ...ROUND5_KEYS, ...ROUND6_KEYS]);
     for (const key of PLACEHOLDER_KEYS) {
       const sp = PLACEHOLDERS[key];
       expect(sp, key).toBeDefined();
@@ -91,9 +92,18 @@ const SIZE_OVERRIDES: [RegExp, [number, number]][] = [
   [/^bubble-(feed|input|coins|sick|sleep|contract)$/, [12, 12]],
   [/^(icon-(worker|job-animals|job-farmer|job-miller)|mark-farmer)$/, [12, 12]],
   [/^icon-(brush|hoof|heart-half|heart-empty|star-skill|star-skill-empty|rosette-(gold|silver|bronze)|trophy|market|gear|sad)$/, [12, 12]],
+  // round 6 (v3c): no placeholders, sizes from sideView.ts (SIDE_VIEW.flag/cross/crossBg/item)
+  [/^flag-(far|near)(-wobble)?$/, [32, 30]],
+  [/^cross-(log|double)(-down)?$/, [16, 16]],
+  [/^cross-ditch$/, [32, 14]],
+  [/^cross-hill$/, [72, 12]],
+  [/^cross-bg-(spring|summer|autumn|winter)$/, [320, 120]],
+  [/^(treat-(carrot|apple|sugar)|junk-(stone|boot|thistle)|icon-train-(jumps|slalom|cross|treats))$/, [12, 12]],
+  [/^fx-heart$/, [11, 10]],
+  [/^fx-minus1$/, [12, 10]],
 ];
 
-describe.each([['round 1', ROUND1], ['round 2', ROUND2], ['round 3', ROUND3], ['round 4', ROUND4], ['round 5', ROUND5]] as const)('%s art', (_name, ART) => {
+describe.each([['round 1', ROUND1], ['round 2', ROUND2], ['round 3', ROUND3], ['round 4', ROUND4], ['round 5', ROUND5], ['round 6', ROUND6]] as const)('%s art', (_name, ART) => {
   const size = (sp: { rows: string[] }) => [sp.rows[0].length, sp.rows.length];
 
   it('every sprite is valid, overrides a known key and uses only palette colours', () => {
@@ -125,7 +135,7 @@ describe.each([['round 1', ROUND1], ['round 2', ROUND2], ['round 3', ROUND3], ['
   });
 
   it('is what the registry serves (unless a later round overrides it)', () => {
-    const rounds = [ROUND1, ROUND2, ROUND3, ROUND4, ROUND5];
+    const rounds = [ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6];
     const later = new Set(rounds.slice(rounds.indexOf(ART) + 1).flatMap((r) => r.map((sp) => sp.key)));
     for (const sp of ART) if (!later.has(sp.key)) expect(SPRITES[sp.key]).toBe(sp);
   });

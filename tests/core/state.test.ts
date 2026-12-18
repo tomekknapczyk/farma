@@ -15,8 +15,8 @@ describe('createInitialState', () => {
     expect(s.freeSeeds.pumpkin).toBe(0);
     expect(s.storage.milk).toBe(0);
   });
-  it('is a v4 state with all 12 items and 7 free seeds at 0', () => {
-    expect(s.version).toBe(4);
+  it('is a v5 state with all 12 items and 7 free seeds at 0', () => {
+    expect(s.version).toBe(5);
     expect(s.workers).toEqual([]);
     expect(Object.keys(s.storage).sort()).toEqual(['carrot', 'cheese', 'corn', 'egg', 'flour', 'milk', 'potato',
       'pumpkin', 'strawberry', 'sunflower', 'wheat', 'wool']);

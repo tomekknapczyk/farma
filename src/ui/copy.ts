@@ -1,7 +1,8 @@
 /** Every player-visible string. Short labels only (spec 3.2: mało tekstu). */
 import type {
-  BreedId, BuildingKind, CropId, GearSlot, ItemId, Reason, RosetteColor, Season, SpeciesId, WorkerJob, WorkerNeed,
+  BreedId, BuildingKind, CropId, GearSlot, ItemId, Reason, RosetteColor, Season, KeeperSpecies, SpeciesId, WorkerNeed,
 } from '../core/types';
+import type { TrainingKind } from '../game/train/progress';
 
 const ITEM: Record<ItemId, string> = {
   wheat: 'Pszenica', carrot: 'Marchew', corn: 'Kukurydza', pumpkin: 'Dynia', egg: 'Jajko', milk: 'Mleko',
@@ -199,7 +200,10 @@ export const T = {
     missed: 'Przegapione zawody',
     nextSeason: 'Następne w kolejnej porze',
     last: (place: number, name: string, season: Season) => `Ostatnio: ${place}. miejsce — ${name} (${SEASON[season]})`,
-    trained: (n: number) => `Czyste skoki: ${n}`,
+    /** points 0..of after a training (spec 4.1): the toast and the result card */
+    trained: (n: number, of: number) => `Punkty: ${n}/${of}`,
+    /** the four trainings (spec 4.1), panel order */
+    kinds: { jumps: 'Skoki', slalom: 'Slalom', cross: 'Cross', treats: 'Przysmaki' } as Record<TrainingKind, string>,
   },
   result: {
     title: 'Wynik zawodów',
@@ -227,16 +231,16 @@ export const T = {
     left: (n: number) => `Zostało: ${n} ${n === 1 ? 'pora' : 'pory'} roku`,
   },
   worker: {
-    job: { animals: 'Opiekun', farmer: 'Rolnik', miller: 'Młynarz' } as Record<WorkerJob['kind'], string>,
+    /** job words: a keeper per species, the farmer, the miller */
+    job: { chicken: 'Kury', cow: 'Krowy', sheep: 'Owce', farmer: 'Rolnik', miller: 'Młynarz' } as Record<KeeperSpecies | 'farmer' | 'miller', string>,
     rest: 'Odpocznij',
-    noBuilding: 'Brak budynku',
+    /** a job greyed because the farm has no building for it */
+    noBuilding: { chicken: 'Brak kurnika', cow: 'Brak obórki', sheep: 'Brak owczarni', miller: 'Brak młyna' } as Record<KeeperSpecies | 'miller', string>,
     pickFields: (n: number, max: number) => `Stuknij grządki: ${n}/${max}`,
     tapField: 'Stuknij grządkę',
     done: 'Gotowe',
     taken: (name: string) => `Tu pracuje ${name}`,
     worksHere: (name: string) => `Pracuje tu: ${name}`,
-    /** one of several buildings of a kind: „Kurnik 2” */
-    nth: (name: string, n: number) => `${name} ${n}`,
     need: {
       feed: 'Brak paszy', input: 'Brak wsadu', coins: 'Brak monet', sick: 'Chore zwierzę', sleep: 'Odpoczywa',
       contract: 'Koniec umowy',
@@ -253,5 +257,23 @@ export const T = {
     next: 'Dalej',
     result: (clean: number, of: number) => `Czyste skoki: ${clean}/${of}`,
     clean: (n: number) => `✓ ${n}`,
+  },
+
+  // v3c trainings (spec 4.4–4.7): shared result card and the per-game lines
+  train: {
+    /** the raw result under the points */
+    result: {
+      jumps: (n: number, of: number) => `Czyste skoki: ${n}/${of}`,
+      slalom: (n: number, of: number) => `Chorągiewki: ${n}/${of}`,
+      cross: (n: number, of: number) => `Czyste przeszkody: ${n}/${of}`,
+      treats: (n: number, of: number) => `Przysmaki: ${n}/${of}`,
+    } as Record<TrainingKind, (n: number, of: number) => string>,
+    slalomHint: 'Stuknij górę lub dół',
+    far: '▲ Górą',
+    near: '▼ Dołem',
+    crossHint: 'Stuknij = skok',
+    treatsStart: 'Dotknij, aby zacząć',
+    treatsHint: 'Prowadź palcem',
+    treatsScore: (n: number) => `Punkty: ${n}`,
   },
 };

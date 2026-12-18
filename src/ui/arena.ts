@@ -1,16 +1,19 @@
 /**
- * Arena panel (spec 4.3, 4.4, 5): pick a horse (adults; foals and sick horses greyed with the reason, resting
- * ones show the time left), „Trening” (jump mini-game -> finishTraining), this season's competition
+ * Arena panel (spec 4.3, 4.4, 5; v3c 4.1): pick a horse (adults; foals and sick horses greyed with the reason, resting
+ * ones show the time left), one of four trainings (Skoki, Slalom, Cross, Przysmaki: mini-game -> onFinish(score, max)
+ * -> finishTraining; one shared rest), this season's competition
  * (start -> mini-game -> finishCompetition -> result screen; a run left with „Wyjdź” can be finished in the same
  * season with „Dokończ zawody”, after that it shows as missed) and the last result. Also the trophy cabinet shown
  * in the stable panel.
  */
-import { canTrain, currentCompetition, finishCompetition, finishTraining, startCompetition, type CompetitionScores } from '../core/arena';
-import { COMPETITION } from '../core/config';
+import { canTrain, currentCompetition, finishCompetition, finishTraining, startCompetition, trainingPoints, type CompetitionScores } from '../core/arena';
+import { COMPETITION, TRAINING } from '../core/config';
 import type { Animal, GameState, RosetteColor } from '../core/types';
 import type { GameController } from '../game/controller';
 import type { FarmScene } from '../game/FarmScene';
-import { launchJump, type JumpData } from '../game/JumpScene';
+import { launchJump, launchTraining, type JumpData, type TrainingData } from '../game/launch';
+import { TRAINING_KINDS, type TrainingKind } from '../game/train/progress';
+import { SIDE_VIEW } from '../art/sideView';
 import { T } from './copy';
 import { btn, closeModal, el, live, openModal, price } from './dom';
 import { animalIcon, icon } from './icons';
@@ -39,6 +42,11 @@ function run(scene: FarmScene, data: JumpData): void {
   launchJump(scene, data);
 }
 
+function runTraining(scene: FarmScene, data: TrainingData): void {
+  closeModal();
+  launchTraining(scene, data);
+}
+
 export function openArenaPanel(controller: GameController, scene: FarmScene, buildingId: string): void {
   const m = openModal(T.building.arena, 'bld-arena');
   const reopen = () => openArenaPanel(controller, scene, buildingId);
@@ -53,10 +61,13 @@ export function openArenaPanel(controller: GameController, scene: FarmScene, bui
     return first;
   };
 
-  const train = (id: string) => run(scene, {
-    horseId: id, mode: 'training',
-    onFinish: (clean) => {
-      if (report(controller.act(finishTraining, id, clean))) showToast(T.arena.trained(clean), 'good');
+  // every scene reports its own max (spec 4.1: points = round(8 × score / max))
+  const train = (id: string, kind: TrainingKind) => runTraining(scene, {
+    horseId: id, kind,
+    onFinish: (score, max) => {
+      if (report(controller.act(finishTraining, id, score, max))) {
+        showToast(T.arena.trained(trainingPoints(score, max), TRAINING.points), 'good');
+      }
       reopen();
     },
     onCancel: reopen,
@@ -104,12 +115,17 @@ export function openArenaPanel(controller: GameController, scene: FarmScene, bui
 
     const trainOk = sel ? canTrain(s, sel.id) : null;
     const rest = sel ? (sel.trainAtMs ?? 0) - s.timeMs : 0;
-    into.append(btn({
-      icon: 'bld-arena', label: T.arena.train, cls: 'wide-btn arena-train',
-      sub: sel && !trainOk?.ok && rest > 0 ? T.horse.resting(rest) : undefined,
-      disabled: !trainOk?.ok,
-      onTap: () => { if (sel) train(sel.id); },
-    }));
+    into.append(el('div', 'section-head', icon('bld-arena', 'row-icon'), T.arena.train));
+    if (sel && !trainOk?.ok && rest > 0) into.append(el('div', 'arena-rest', T.horse.resting(rest)));
+    const kinds = el('div', 'arena-trainings');
+    for (const kind of TRAINING_KINDS) {
+      kinds.append(btn({
+        icon: SIDE_VIEW.trainIcon(kind), label: T.arena.kinds[kind], cls: `arena-train train-${kind}`,
+        disabled: !trainOk?.ok,
+        onTap: () => { if (sel) train(sel.id, kind); },
+      }));
+    }
+    into.append(kinds);
 
     // this season's competition
     const cur = currentCompetition(s);

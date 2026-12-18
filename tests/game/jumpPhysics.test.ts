@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRun, idealTakeoffX, JUMP, jumpParams, stepRun, type Run } from '../../src/game/jump/physics';
+import { trainingParams } from '../../src/game/train/progress';
 
 const DT = 16;
 const train = (stars: number, seed: number, fences = 8) => createRun({ fences, speed: JUMP.speed.training, stars, seed });
@@ -201,5 +202,24 @@ describe('jump physics', () => {
       expect(t).toBeGreaterThan(25);
       expect(t).toBeLessThan(35);
     }
+  });
+  it('training progression (stars): faster and more fences, still clearable by the ideal bot (seeds 1-50, stars 0-5)', () => {
+    for (let stars = 0; stars <= 5; stars++) {
+      const p = trainingParams('jumps', stars);
+      for (let seed = 1; seed <= 50; seed++) {
+        const run = createRun({ fences: p.count, speed: JUMP.speed.training * p.speedMul, stars, seed, oxerChance: JUMP.oxerChance.training });
+        pressEach(run, (i) => idealTakeoffX(run, i));
+        expect(run.clean).toBe(8 + stars);
+      }
+    }
+    const p5 = trainingParams('jumps', 5);
+    expect(JUMP.speed.training * p5.speedMul).toBeCloseTo(84, 10);
+    expect(p5.count).toBe(13);
+  });
+
+  it('0 stars is unchanged: a training run is the v3a run (speed 60, 8 fences)', () => {
+    const p = trainingParams('jumps', 0);
+    const a = createRun({ fences: p.count, speed: JUMP.speed.training * p.speedMul, stars: 0, seed: 5 });
+    expect(a).toEqual(train(0, 5));
   });
 });

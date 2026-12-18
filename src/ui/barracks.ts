@@ -1,15 +1,15 @@
 /**
  * Barracks and hired workers (v3b spec 3-5): the barracks panel (worker cards, „Zatrudnij” with 3 candidates,
- * „Zostań na rok” / „Do widzenia” when a contract is over), the worker panel (3 job buttons -> a building from
- * the list, or for the farmer a crop and then fields picked on the map) and the „Pracuje tu” row for building panels.
+ * „Zostań na rok” / „Do widzenia” when a contract is over), the worker panel (5 job buttons: a keeper per species,
+ * the miller (mill and dairy) or the farmer, who gets a crop and then fields picked on the map) and the „Pracuje tu” row for building panels.
  */
-import { CROPS, SEASON_MS, SPECIES, TRANSITION_MS, WORKERS } from '../core/config';
+import { CROPS, KEEPER_SPECIES, SEASON_MS, SPECIES, TRANSITION_MS, WORKERS } from '../core/config';
 import { getSeasonInfo } from '../core/seasons';
 import type {
-  ActionResult, Building, BuildingKind, CropId, GameState, SpeciesId, Worker, WorkerCandidate, WorkerJob, WorkerNeed,
+  ActionResult, BuildingKind, CropId, GameState, KeeperSpecies, Worker, WorkerCandidate, WorkerJob, WorkerNeed,
 } from '../core/types';
 import {
-  assignJob, contractLeftMs, dismissWorker, hireCandidates, hireWorker, renewWorker, workerAt, workerSlots,
+  assignJob, contractLeftMs, dismissWorker, hireCandidates, hireWorker, jobBuildings, millerShortBuilding, renewWorker, workerAt, workerSlots,
 } from '../core/workers';
 import type { GameController } from '../game/controller';
 import type { FarmScene } from '../game/FarmScene';
@@ -18,11 +18,15 @@ import { btn, closeModal, el, getUiRoot, live, openModal, price } from './dom';
 import { icon, itemIcon } from './icons';
 import { report, showToast } from './toast';
 
-type JobKind = WorkerJob['kind'];
-const JOBS: JobKind[] = ['animals', 'farmer', 'miller'];
-const JOB_BUILDINGS: Record<Exclude<JobKind, 'farmer'>, BuildingKind[]> = {
-  animals: ['coop', 'barn', 'pen'], miller: ['mill', 'dairy'],
-};
+/** What a worker can be asked to do: a keeper of one species, the farmer (crop + fields), the miller. */
+type Post = KeeperSpecies | 'farmer' | 'miller';
+const POSTS: Post[] = [...KEEPER_SPECIES, 'farmer', 'miller'];
+const MILLER_BUILDINGS: BuildingKind[] = ['mill', 'dairy'];
+const postJob = (p: Exclude<Post, 'farmer'>): WorkerJob => (p === 'miller' ? { kind: 'miller' } : { kind: 'animals', species: p });
+const postOf = (j: WorkerJob | null): Post | null => (j === null ? null : j.kind === 'animals' ? j.species : j.kind);
+/** The buildings of a keeper's species / of the miller's mills and dairy. */
+const postKinds = (p: Exclude<Post, 'farmer'>): BuildingKind[] => (p === 'miller' ? MILLER_BUILDINGS : [SPECIES[p].building]);
+const postIcon = (p: Post) => (p === 'farmer' || p === 'miller' ? `icon-job-${p}` : p);
 /** Candidates are drawn in the UI, never from the game rng (keeps ?seed runs reproducible). */
 const uiRng = { next: () => Math.random() };
 
@@ -35,13 +39,7 @@ export function seasonsLeft(s: GameState, w: Worker): number {
 
 const over = (s: GameState, w: Worker) => s.timeMs >= w.contractUntilMs;
 
-/** Building name, with its ordinal (creation order) when the farm has several of that kind: „Kurnik 2”. */
-export function buildingName(s: GameState, b: Building): string {
-  const same = s.buildings.filter((v) => v.kind === b.kind);
-  return same.length > 1 ? T.worker.nth(T.building[b.kind], same.indexOf(b) + 1) : T.building[b.kind];
-}
-
-/** The job's icon and target: building name, or the farmer's crop with the number of fields. */
+/** The job: icon + word + (for keepers and the miller) building icon × number of buildings; the farmer's crop × fields. */
 function jobLine(s: GameState, w: Worker): HTMLElement {
   const j = w.job;
   if (!j) return el('div', 'worker-job', icon('icon-worker', 'job-icon off'), el('span', '', T.barracks.idle));
@@ -49,8 +47,14 @@ function jobLine(s: GameState, w: Worker): HTMLElement {
     return el('div', 'worker-job', icon('icon-job-farmer', 'job-icon'), icon(itemIcon(j.crop), 'job-target'),
       el('span', '', `${T.crop[j.crop]} ${T.times(j.fieldIds.length)}`));
   }
-  const b = s.buildings.find((v) => v.id === j.buildingId);
-  return el('div', 'worker-job', icon(`icon-job-${j.kind}`, 'job-icon'), el('span', '', b ? buildingName(s, b) : ''));
+  const post = postOf(j)!;
+  const line = el('div', 'worker-job', icon(postIcon(post), 'job-icon'), el('span', '', T.worker.job[post]));
+  const mine = jobBuildings(s, j);
+  for (const kind of postKinds(post as Exclude<Post, 'farmer'>)) {
+    const n = mine.filter((b) => b.kind === kind).length;
+    if (n > 0) line.append(icon(`bld-${kind}`, 'job-target'), el('span', '', T.times(n)));
+  }
+  return line;
 }
 
 /**
@@ -66,7 +70,7 @@ function statusLines(s: GameState, w: Worker): HTMLElement[] {
 function needLine(s: GameState, w: Worker, need: WorkerNeed): HTMLElement {
   let word = T.worker.need[need];
   if (need === 'input' && w.job && w.job.kind !== 'farmer') {
-    const b = s.buildings.find((v) => v.id === (w.job as { buildingId: string }).buildingId);
+    const b = millerShortBuilding(s, w.job);
     word = (b && T.worker.input[b.kind]) ?? word;
   }
   return el('div', `worker-need need-${need}`, icon(`bubble-${need}`, 'need-icon'), el('span', '', word));
@@ -166,7 +170,7 @@ export function openWorkerPanel(controller: GameController, scene: FarmScene, wo
   const w0 = controller.state.workers.find((v) => v.id === workerId);
   if (!w0) return;
   const m = openModal(w0.name, faceIcon(w0));
-  let mode: JobKind | null = null;
+  let mode: 'farmer' | null = null;
   let asking = false;
 
   const key = () => {
@@ -196,13 +200,11 @@ export function openWorkerPanel(controller: GameController, scene: FarmScene, wo
       return;
     }
 
-    const current = w.job?.kind ?? null;
-    into.append(el('div', 'actions jobs', ...JOBS.map((k) => btn({
-      icon: `icon-job-${k}`, label: T.worker.job[k], cls: `job job-${k}`, active: (mode ?? current) === k,
-      onTap: () => { mode = mode === k ? null : k; view.refresh(); },
+    const current = postOf(w.job);
+    into.append(el('div', 'actions jobs', ...POSTS.map((p) => postBtn(s, w, p, (mode ?? current) === p, () => {
+      if (p === 'farmer') { mode = mode === p ? null : p; view.refresh(); } else assign(postJob(p));
     }))));
 
-    if (mode === 'animals' || mode === 'miller') into.append(buildingChooser(s, w, mode, assign));
     if (mode === 'farmer') {
       const season = getSeasonInfo(s.timeMs).season;
       const row = el('div', 'chooser crops');
@@ -228,26 +230,18 @@ export function openWorkerPanel(controller: GameController, scene: FarmScene, wo
   m.onClose(view.stop);
 }
 
-function buildingChooser(s: GameState, w: Worker, kind: Exclude<JobKind, 'farmer'>, assign: (j: WorkerJob) => void): HTMLElement {
-  const row = el('div', 'chooser job-targets');
-  const list = s.buildings.filter((b) => JOB_BUILDINGS[kind].includes(b.kind));
-  if (list.length === 0) row.append(el('span', 'chooser-title', T.worker.noBuilding));
-  for (const b of list) {
-    const other = workerAt(s, b.id);
-    const taken = other !== undefined && other.id !== w.id;
-    const target = btn({
-      icon: `bld-${b.kind}`, label: buildingName(s, b), sub: taken ? other.name : undefined,
-      cls: 'wide-icon job-target', disabled: taken, active: other?.id === w.id,
-      onTap: () => assign({ kind, buildingId: b.id }),
-    });
-    const species = (Object.keys(SPECIES) as SpeciesId[]).find((k) => SPECIES[k].building === b.kind);
-    if (species) {
-      const n = s.animals.filter((a) => a.buildingId === b.id).length;
-      target.append(el('span', 'btn-sub job-count', icon(species, 'count-icon'), String(n)));
-    }
-    row.append(target);
-  }
-  return row;
+/**
+ * One job button. Greyed: kept by someone else (their name), or no building for it („Brak kurnika”); a species not yet
+ * unlocked shows the lock (still tappable, the core explains it). The farmer only opens the crop list.
+ */
+function postBtn(s: GameState, w: Worker, p: Post, active: boolean, onTap: () => void): HTMLButtonElement {
+  const base = { icon: postIcon(p), label: T.worker.job[p], cls: `job job-${p}`, active, onTap };
+  if (p === 'farmer') return btn(base);
+  if (p !== 'miller' && s.level < SPECIES[p].level) return btn({ ...base, lockedAt: SPECIES[p].level });
+  const other = s.workers.find((o) => o.id !== w.id && o.job && postOf(o.job) === p);
+  if (other) return btn({ ...base, sub: other.name, disabled: true });
+  if (!s.buildings.some((b) => postKinds(p).includes(b.kind))) return btn({ ...base, sub: T.worker.noBuilding[p], disabled: true });
+  return btn(base);
 }
 
 let endPick: (() => void) | null = null;

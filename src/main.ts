@@ -4,8 +4,14 @@ import { getSeasonInfo } from './core/seasons';
 import type { GameEvent } from './core/types';
 import { GameController } from './game/controller';
 import { EV_GAME_EVENT, FarmScene } from './game/FarmScene';
+import { CrossScene } from './game/CrossScene';
 import { idealTakeoffX } from './game/jump/physics';
-import { JUMP_SCENE, JumpScene, launchJump, type JumpMode } from './game/JumpScene';
+import { JumpScene } from './game/JumpScene';
+import { CROSS_SCENE, JUMP_SCENE, launchJump, launchTraining, MINI_SCENES, SLALOM_SCENE, TREATS_SCENE, type JumpMode } from './game/launch';
+import { SlalomScene } from './game/SlalomScene';
+import { idealCrossTakeoffX } from './game/train/cross';
+import type { TrainingKind } from './game/train/progress';
+import { TreatsScene } from './game/TreatsScene';
 import { openStore } from './game/storage';
 import { T } from './ui/copy';
 import { setUiRoot } from './ui/dom';
@@ -65,7 +71,7 @@ function mountUi(scene: FarmScene): void {
   controller.onReadOnly = () => showToast(T.updateGame, 'error'); // a newer version saved meanwhile (another tab)
   if (params.debug) {
     // debug only: open the jump mini-game for a horse (first adult horse by default); results land in lastJump
-    const dbg: Record<string, unknown> = { controller, scene, game, music, idealTakeoffX };
+    const dbg: Record<string, unknown> = { controller, scene, game, music, idealTakeoffX, idealCrossTakeoffX };
     // `retries` > 0 relaunches straight from onFinish (checks the exit contract: farm restored first)
     dbg.jumpLaunches = 0;
     const jump = (horseId?: string, mode: JumpMode = 'training', seed?: number, retries = 0): void => {
@@ -74,8 +80,8 @@ function mountUi(scene: FarmScene): void {
       dbg.jumpLaunches = (dbg.jumpLaunches as number) + 1;
       launchJump(scene, {
         horseId: id, mode, seed,
-        onFinish: (clean) => {
-          dbg.lastJump = { finished: true, clean, paused: controller.paused, ui: document.getElementById('ui')?.style.visibility };
+        onFinish: (clean, max) => {
+          dbg.lastJump = { finished: true, clean, max, paused: controller.paused, ui: document.getElementById('ui')?.style.visibility };
           dbg.jumpLog = [...((dbg.jumpLog as unknown[]) ?? []), dbg.lastJump];
           if (retries > 0) jump(id, mode, seed, retries - 1);
         },
@@ -84,8 +90,26 @@ function mountUi(scene: FarmScene): void {
     };
     dbg.jump = jump;
     dbg.jumpScene = () => game.scene.getScene(JUMP_SCENE);
+    // v3c trainings: train('slalom' | 'cross' | 'treats' | 'jumps', horseId?, seed?); the result lands in lastTrain.
+    // miniScene() = the running mini-game (its run / round, press() / steer(lane) / aim(x)) for a bot.
+    const train = (kind: TrainingKind, horseId?: string, seed?: number): void => {
+      const id = horseId ?? controller.state.animals.find((a) => a.species === 'horse' && a.youngMsLeft <= 0)?.id ?? '';
+      dbg.lastTrain = null;
+      launchTraining(scene, {
+        horseId: id, kind, seed,
+        onFinish: (score, max) => {
+          dbg.lastTrain = { kind, finished: true, score, max, paused: controller.paused, ui: document.getElementById('ui')?.style.visibility };
+        },
+        onCancel: () => { dbg.lastTrain = { kind, finished: false, paused: controller.paused, ui: document.getElementById('ui')?.style.visibility }; },
+      });
+    };
+    dbg.train = train;
+    dbg.miniScene = () => MINI_SCENES.map((k) => game.scene.getScene(k)).find((sc) => sc.scene.isActive()) ?? null;
     (window as unknown as { __farma: unknown }).__farma = dbg;
   }
 }
 game.scene.add('farm', FarmScene, true, { controller, onReady: mountUi });
 game.scene.add(JUMP_SCENE, new JumpScene(controller), false);
+game.scene.add(SLALOM_SCENE, new SlalomScene(controller), false);
+game.scene.add(CROSS_SCENE, new CrossScene(controller), false);
+game.scene.add(TREATS_SCENE, new TreatsScene(controller), false);

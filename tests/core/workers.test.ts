@@ -3,7 +3,7 @@ import { BUILDINGS, WORKERS, WORKER_LOOKS, WORKER_NAMES, XP, YEAR_MS } from '../
 import { createRng } from '../../src/core/rng';
 import { buildBuilding } from '../../src/core/animals';
 import {
-  assignJob, barracksOf, contractLeftMs, dismissWorker, hireCandidates, hireWorker, homeSpot, renewWorker,
+  assignJob, barracksOf, contractLeftMs, dismissWorker, hireCandidates, hireWorker, homeSpot, jobBuildings, renewWorker,
   workerAt, workerSlots,
 } from '../../src/core/workers';
 import { ctx, expectUnchanged, newTestState } from '../../src/core/testutil';
@@ -153,29 +153,51 @@ describe('assignJob', () => {
     s.timeMs = 777;
     return s;
   }
-  it('stable is invalid, coop ok, same coop for the second worker is occupied', () => {
+  it('keeper of a species: horse/unknown invalid, chickens ok, second keeper of chickens occupied', () => {
     const s = two();
     const [a, b] = s.workers;
-    expectUnchanged(s, () => assignJob(s, ctx(), a.id, { kind: 'animals', buildingId: 'b4' }), 'invalid');
-    expectUnchanged(s, () => assignJob(s, ctx(), a.id, { kind: 'animals', buildingId: 'zzz' }), 'invalid');
+    expectUnchanged(s, () => assignJob(s, ctx(), a.id, { kind: 'animals', species: 'horse' } as never), 'invalid');
+    expectUnchanged(s, () => assignJob(s, ctx(), a.id, { kind: 'animals', species: 'dragon' } as never), 'invalid');
     a.need = 'sleep';
-    expect(assignJob(s, ctx(), a.id, { kind: 'animals', buildingId: 'b2' })).toEqual({ ok: true });
-    expect(a.job).toEqual({ kind: 'animals', buildingId: 'b2' });
+    expect(assignJob(s, ctx(), a.id, { kind: 'animals', species: 'chicken' })).toEqual({ ok: true });
+    expect(a.job).toEqual({ kind: 'animals', species: 'chicken' });
     expect(a.need).toBeNull();
     expect(a.nextActMs).toBe(777);
-    expectUnchanged(s, () => assignJob(s, ctx(), b.id, { kind: 'animals', buildingId: 'b2' }), 'occupied');
-    expect(assignJob(s, ctx(), b.id, { kind: 'animals', buildingId: 'b3' })).toEqual({ ok: true });
+    expectUnchanged(s, () => assignJob(s, ctx(), b.id, { kind: 'animals', species: 'chicken' }), 'occupied');
+    expect(assignJob(s, ctx(), b.id, { kind: 'animals', species: 'cow' })).toEqual({ ok: true }); // no barn yet: rests
     expect(workerAt(s, 'b2')?.id).toBe(a.id);
+    expect(workerAt(s, 'b3')?.id).toBe(a.id);
     expect(workerAt(s, 'b4')).toBeUndefined();
   });
-  it('reassigning the same worker to its own building is fine; null clears the job', () => {
+  it('sheep keeper at level 10 is locked', () => {
     const s = two();
-    const a = s.workers[0];
-    assignJob(s, ctx(), a.id, { kind: 'miller', buildingId: 'b5' });
-    expect(assignJob(s, ctx(), a.id, { kind: 'miller', buildingId: 'b5' })).toEqual({ ok: true });
-    expectUnchanged(s, () => assignJob(s, ctx(), a.id, { kind: 'miller', buildingId: 'b2' }), 'invalid');
+    s.level = 10;
+    expectUnchanged(s, () => assignJob(s, ctx(), s.workers[0].id, { kind: 'animals', species: 'sheep' }), 'locked');
+    s.level = 11;
+    expect(assignJob(s, ctx(), s.workers[0].id, { kind: 'animals', species: 'sheep' })).toEqual({ ok: true });
+  });
+  it('one miller per farm for all mills and dairies; reassigning oneself is fine; null clears the job', () => {
+    const s = two();
+    const [a, b] = s.workers;
+    s.buildings.push({ id: 'b6', kind: 'dairy', x: 0, y: 12, upgraded: false, trough: 0, proc: { queued: 0, progressMs: 0, ready: 0 } });
+    assignJob(s, ctx(), a.id, { kind: 'miller' });
+    expect(a.job).toEqual({ kind: 'miller' });
+    expect(workerAt(s, 'b5')?.id).toBe(a.id);
+    expect(workerAt(s, 'b6')?.id).toBe(a.id);
+    expect(assignJob(s, ctx(), a.id, { kind: 'miller' })).toEqual({ ok: true });
+    expectUnchanged(s, () => assignJob(s, ctx(), b.id, { kind: 'miller' }), 'occupied');
     expect(assignJob(s, ctx(), a.id, null)).toEqual({ ok: true });
     expect(a.job).toBeNull();
+    expect(assignJob(s, ctx(), b.id, { kind: 'miller' })).toEqual({ ok: true });
+  });
+  it('jobBuildings: buildings of the species (also built later); mills and dairies; none for a farmer', () => {
+    const s = two();
+    expect(jobBuildings(s, { kind: 'animals', species: 'chicken' }).map((b) => b.id)).toEqual(['b2', 'b3']);
+    expect(jobBuildings(s, { kind: 'animals', species: 'cow' })).toEqual([]);
+    s.buildings.push(coop('b9', 0));
+    expect(jobBuildings(s, { kind: 'animals', species: 'chicken' }).map((b) => b.id)).toEqual(['b2', 'b3', 'b9']);
+    expect(jobBuildings(s, { kind: 'miller' }).map((b) => b.id)).toEqual(['b5']);
+    expect(jobBuildings(s, { kind: 'farmer', crop: 'wheat', fieldIds: ['f1'] })).toEqual([]);
   });
   it('farmer: 7 fields invalid, empty/duplicate/missing invalid, strawberry at level 10 locked, taken field occupied', () => {
     const s = two();
@@ -196,7 +218,7 @@ describe('assignJob', () => {
   it('contract over -> not-ready; unknown worker -> invalid', () => {
     const s = two();
     s.timeMs = YEAR_MS + 1;
-    expectUnchanged(s, () => assignJob(s, ctx(), s.workers[0].id, { kind: 'animals', buildingId: 'b2' }), 'not-ready');
+    expectUnchanged(s, () => assignJob(s, ctx(), s.workers[0].id, { kind: 'animals', species: 'chicken' }), 'not-ready');
     expect(assignJob(s, ctx(), 'nope', null)).toEqual({ ok: false, reason: 'invalid' });
   });
 });

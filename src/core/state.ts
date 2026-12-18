@@ -5,7 +5,7 @@ export function createInitialState(_seed: number): GameState {
   const parcels = new Array<boolean>((MAP_SIZE / PARCEL_SIZE) ** 2).fill(false);
   parcels[START_PARCEL] = true;
   const s: GameState = {
-    version: 4,
+    version: 5,
     timeMs: 0,
     coins: START_COINS,
     xp: 0,

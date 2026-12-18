@@ -39,10 +39,12 @@ export interface Animal {
 }
 export type WorkerLook = 'hat' | 'scarf' | 'cap' | 'beret';
 export type WorkerNeed = 'feed' | 'input' | 'coins' | 'sick' | 'sleep' | 'contract';
+/** Species a keeper can look after (horses stay with the player). */
+export type KeeperSpecies = 'chicken' | 'cow' | 'sheep';
 export type WorkerJob =
-  | { kind: 'animals'; buildingId: string }                    // coop | barn | pen
+  | { kind: 'animals'; species: KeeperSpecies }                 // every building of SPECIES[species].building
   | { kind: 'farmer'; crop: CropId; fieldIds: string[] }        // 1..WORKERS.farmerFields
-  | { kind: 'miller'; buildingId: string };                     // mill | dairy
+  | { kind: 'miller' };                                         // every mill and dairy
 export interface Worker {
   id: string; name: string; look: WorkerLook;
   contractUntilMs: number;   // game time; timeMs >= this = contract over
@@ -55,7 +57,7 @@ export interface Worker {
 }
 export interface WorkerCandidate { name: string; look: WorkerLook }
 export interface GameState {
-  version: 4; timeMs: number; coins: number; xp: number; level: number;
+  version: 5; timeMs: number; coins: number; xp: number; level: number;
   storage: Record<ItemId, number>;
   freeSeeds: Record<CropId, number>;
   parcels: boolean[];                 // 16 parcels 4x4, index = py*4+px
