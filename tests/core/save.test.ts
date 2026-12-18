@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { serialize, deserialize, loadGame, saveGame, exportFileName, SAVE_KEY, CORRUPT_KEY } from '../../src/core/save';
+import { serialize, deserialize, loadGame, saveGame, exportFileName, SAVE_KEY, CORRUPT_KEY, SAVE_VERSION, storedSaveIsNewer } from '../../src/core/save';
 import { createInitialState } from '../../src/core/state';
 import { tick } from '../../src/core/tick';
 import { ctx } from '../../src/core/testutil';
@@ -119,6 +119,13 @@ describe('save with failing store', () => {
   });
   it('loadGame falls back to a fresh state when getItem throws', () => {
     expect(loadGame(bad, 1).state.coins).toBe(50);
+  });
+  it('storedSaveIsNewer: only a stored save with a higher version', () => {
+    expect(storedSaveIsNewer(fakeStore())).toBe(false);
+    expect(storedSaveIsNewer(bad)).toBe(false);
+    expect(storedSaveIsNewer(fakeStore({ [SAVE_KEY]: '{oops' }))).toBe(false);
+    expect(storedSaveIsNewer(fakeStore({ [SAVE_KEY]: serialize(createInitialState(1)) }))).toBe(false);
+    expect(storedSaveIsNewer(fakeStore({ [SAVE_KEY]: JSON.stringify({ version: SAVE_VERSION + 1 }) }))).toBe(true);
   });
 });
 

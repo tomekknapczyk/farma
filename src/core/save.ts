@@ -238,6 +238,18 @@ export function loadGame(store: Store, seed: number): LoadResult {
   return fresh();
 }
 
+/**
+ * Forward write guard: true when the stored save belongs to a newer game version (e.g. written by an updated
+ * game in another tab), so this version must not overwrite it. Never throws; unreadable -> false.
+ */
+export function storedSaveIsNewer(store: Store): boolean {
+  let raw: string | null;
+  try { raw = store.getItem(SAVE_KEY); } catch { return false; }
+  if (raw === null) return false;
+  const version = peekVersion(raw);
+  return version !== null && version > SAVE_VERSION;
+}
+
 /** Never throws; returns false when the store rejects the write (quota, private mode). */
 export function saveGame(store: Store, s: GameState): boolean {
   try { store.setItem(SAVE_KEY, serialize(s)); return true; } catch { return false; }

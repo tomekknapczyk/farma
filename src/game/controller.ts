@@ -1,7 +1,7 @@
 import { MAX_DT_MS } from '../core/config';
 import { normalizeProgress } from '../core/economy';
 import { createRng } from '../core/rng';
-import { CORRUPT_KEY, deserialize, exportFileName, loadGame, saveGame, serialize, SAVE_KEY } from '../core/save';
+import { CORRUPT_KEY, deserialize, exportFileName, loadGame, saveGame, serialize, SAVE_KEY, storedSaveIsNewer } from '../core/save';
 import { createInitialState } from '../core/state';
 import { tick } from '../core/tick';
 import type { ActionResult, Ctx, GameEvent, GameState } from '../core/types';
@@ -18,8 +18,14 @@ export type ExportResult = 'shared' | 'downloaded' | 'cancelled' | 'failed';
 export class GameController {
   state: GameState;
   ctx: Ctx;
-  /** The stored save is from a newer game version: nothing is ever written (not even by new game or import). */
-  readonly readOnly: boolean;
+  /**
+   * The stored save is from a newer game version: nothing is ever written (not even by new game or import).
+   * Set at load, or later by save() if a newer version wrote the save meanwhile (e.g. another tab).
+   */
+  get readOnly(): boolean { return this.ro; }
+  private ro: boolean;
+  /** Called once when save() finds a newer save and switches to read-only (main shows T.updateGame). */
+  onReadOnly: (() => void) | null = null;
   /** Bumped whenever the whole state is swapped (import, new game): ids are reused across states. */
   generation = 0;
   /** A full-screen mini-game (JumpScene) is open: the farm stands still (spec 4.3), step() is a no-op. */
@@ -50,7 +56,7 @@ export class GameController {
     const hadValidSave = raw !== null && deserialize(raw) !== null;
     const loaded = loadGame(store, opts.seed);
     this.state = loaded.state;
-    this.readOnly = loaded.readOnly;
+    this.ro = loaded.readOnly;
     // Deterministic for a given seed (?seed=N); the caller picks a random seed when none is given.
     this.ctx = { rng: createRng(opts.seed), events: [] };
     if (opts.debug && !hadValidSave) this.state.coins += 1000;
@@ -94,7 +100,12 @@ export class GameController {
 
   save(): void {
     this.sinceSave = 0;
-    if (this.readOnly) return;
+    if (this.ro) return;
+    if (storedSaveIsNewer(this.store)) { // never overwrite a newer game's save
+      this.ro = true;
+      this.onReadOnly?.();
+      return;
+    }
     saveGame(this.store, this.state);
   }
 

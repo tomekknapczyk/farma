@@ -62,6 +62,7 @@ function mountUi(scene: FarmScene): void {
   scene.events.on(EV_GAME_EVENT, (e: GameEvent) => onBornEvent(controller, e)); // foals get a name prompt
   if (!persistent) showToast(T.noSave, 'error'); // progress lives only until the page closes
   if (controller.readOnly) showToast(T.updateGame, 'error'); // save is from a newer version: nothing is written
+  controller.onReadOnly = () => showToast(T.updateGame, 'error'); // a newer version saved meanwhile (another tab)
   if (params.debug) {
     // debug only: open the jump mini-game for a horse (first adult horse by default); results land in lastJump
     const dbg: Record<string, unknown> = { controller, scene, game, music, idealTakeoffX };

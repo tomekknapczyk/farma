@@ -213,6 +213,34 @@ describe('GameController: read-only (save from a newer game version)', () => {
     c.dispose();
   });
 
+  it('a newer save written by another tab mid-game is never overwritten: switch to read-only, notify once', () => {
+    const st = fakeStore();
+    const c = new GameController(st, opts());
+    const onReadOnly = vi.fn();
+    c.onReadOnly = onReadOnly;
+    c.save();
+    expect(st.setItem).toHaveBeenCalledTimes(1);
+    st.data[SAVE_KEY] = newer; // e.g. an updated game in another tab
+    st.setItem.mockClear();
+    c.act(() => ({ ok: true }));
+    for (let i = 0; i < 6; i++) c.step(1000);
+    c.save();
+    expect(st.setItem).not.toHaveBeenCalled();
+    expect(st.data[SAVE_KEY]).toBe(newer);
+    expect(c.readOnly).toBe(true);
+    expect(onReadOnly).toHaveBeenCalledTimes(1);
+    c.dispose();
+  });
+
+  it('an unreadable or older stored save does not block writing', () => {
+    const st = fakeStore({ [SAVE_KEY]: '{oops' });
+    const c = new GameController(st, opts());
+    c.save();
+    expect(c.readOnly).toBe(false);
+    expect(JSON.parse(st.data[SAVE_KEY]).version).toBeGreaterThan(0);
+    c.dispose();
+  });
+
   it('a normal save is not read-only', () => {
     const c = new GameController(fakeStore(), opts());
     expect(c.readOnly).toBe(false);
