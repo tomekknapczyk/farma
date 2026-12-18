@@ -48,6 +48,8 @@ export const JUMP = {
   },
   /** Physics substep (ms): any dt is split, so a long frame never tunnels through a fence. */
   substepMs: 8,
+  /** A press made in the air up to this long before landing is kept and jumps on landing (a child taps early). */
+  bufferMs: 120,
 } as const;
 
 export interface JumpFence {
@@ -79,6 +81,8 @@ export interface Run {
   readonly endX: number;
   /** Index of the first fence not yet passed. */
   next: number;
+  /** Time left (ms) on a press made in the air: > 0 at landing = jump again at once. */
+  bufferMs: number;
 }
 
 /** Jump shape for 0..5 stars: peak height (px), air time (ms), take-off speed and gravity. */
@@ -107,16 +111,24 @@ export function createRun(opts: { fences: number; speed: number; stars: number; 
   return {
     x: 0, horseY: 0, vy: 0, onGround: true, fences, clean: 0, finished: false, timeMs: 0,
     speed: opts.speed, stars: opts.stars, v0: p.v0, g: p.g,
-    endX: x + Math.round(opts.speed * JUMP.runOutS), next: 0,
+    endX: x + Math.round(opts.speed * JUMP.runOutS), next: 0, bufferMs: 0,
   };
 }
 
-/** Advances the run by dtMs. `jumpPressed` = a tap during this step: starts a jump if the horse is on the ground. */
+/**
+ * Advances the run by dtMs. `jumpPressed` = a tap during this step: starts a jump if the horse is on the ground;
+ * in the air it is buffered for JUMP.bufferMs and, if the horse lands within that time, it jumps on landing.
+ */
 export function stepRun(run: Run, dtMs: number, jumpPressed: boolean): void {
   if (run.finished || !(dtMs > 0)) return;
-  if (jumpPressed && run.onGround) {
-    run.onGround = false;
-    run.vy = run.v0;
+  if (jumpPressed) {
+    if (run.onGround) {
+      run.onGround = false;
+      run.vy = run.v0;
+      run.bufferMs = 0;
+    } else {
+      run.bufferMs = JUMP.bufferMs;
+    }
   }
   let left = dtMs;
   while (left > 0 && !run.finished) {
@@ -128,8 +140,13 @@ export function stepRun(run: Run, dtMs: number, jumpPressed: boolean): void {
     if (!run.onGround) {
       run.horseY += run.vy * t - 0.5 * run.g * t * t;
       run.vy -= run.g * t;
-      if (run.horseY <= 0) { run.horseY = 0; run.vy = 0; run.onGround = true; }
+      if (run.horseY <= 0) {
+        run.horseY = 0;
+        if (run.bufferMs > 0) { run.vy = run.v0; run.bufferMs = 0; } // buffered press: off again at once
+        else { run.vy = 0; run.onGround = true; }
+      }
     }
+    if (run.bufferMs > 0) run.bufferMs = Math.max(0, run.bufferMs - ms);
     checkFence(run);
     if (run.x >= run.endX) run.finished = true;
   }

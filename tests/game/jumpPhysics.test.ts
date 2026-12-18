@@ -86,7 +86,7 @@ describe('jump physics', () => {
     }
   });
 
-  it('a press in the air is ignored (no double jump)', () => {
+  it('a press in the air never double-jumps in the air', () => {
     const a = train(0, 4);
     const b = train(0, 4);
     stepRun(a, DT, true);
@@ -94,6 +94,51 @@ describe('jump physics', () => {
     for (let i = 0; i < 10; i++) { stepRun(a, DT, false); stepRun(b, DT, true); }
     expect(b.horseY).toBe(a.horseY);
     expect(b.vy).toBe(a.vy);
+  });
+
+  /** Jumps once from the ground, then presses `msBefore` ms before the landing; returns whether it jumped again on landing. */
+  function bufferedPress(msBefore: number): { second: boolean; landedAtMs: number } {
+    const run = train(0, 4);
+    stepRun(run, 2, true); // take-off
+    const airMs = jumpParams(0).airMs;
+    const pressAt = run.timeMs + airMs - msBefore;
+    while (run.timeMs < pressAt) stepRun(run, 2, false);
+    stepRun(run, 2, true); // pressed in the air
+    let landedAtMs = -1;
+    let second = false;
+    for (let i = 0; i < 200; i++) {
+      const wasUp = !run.onGround;
+      stepRun(run, 2, false);
+      if (landedAtMs < 0 && run.vy > 0 && run.horseY < 2) { second = true; landedAtMs = run.timeMs; break; }
+      if (wasUp && run.onGround) { landedAtMs = run.timeMs; break; }
+    }
+    return { second, landedAtMs };
+  }
+
+  it('a press up to ~120 ms before landing is kept and jumps on landing', () => {
+    expect(JUMP.bufferMs).toBe(120);
+    expect(bufferedPress(80).second).toBe(true);
+    expect(bufferedPress(110).second).toBe(true);
+  });
+
+  it('a press 200 ms before landing is ignored (the horse lands and stays down)', () => {
+    const r = bufferedPress(200);
+    expect(r.second).toBe(false);
+    expect(r.landedAtMs).toBeGreaterThan(0);
+  });
+
+  it('the buffered jump starts right at landing and is a normal full jump', () => {
+    const run = train(0, 4);
+    stepRun(run, 2, true);
+    const landAt = run.timeMs + jumpParams(0).airMs;
+    while (run.timeMs < landAt - 80) stepRun(run, 2, false);
+    stepRun(run, 2, true);
+    let minY = Infinity;
+    let maxVy = -Infinity;
+    for (let i = 0; i < 100; i++) { stepRun(run, 2, false); minY = Math.min(minY, run.horseY); maxVy = Math.max(maxVy, run.vy); }
+    expect(run.onGround).toBe(false);
+    expect(minY).toBeLessThan(1); // came down to the ground ...
+    expect(maxVy).toBeGreaterThan(run.v0 * 0.9); // ... and took off again at full speed
   });
 
   it('5 stars jump higher and longer, with a wider clean window than 0 stars', () => {
