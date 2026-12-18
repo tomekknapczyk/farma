@@ -1,13 +1,17 @@
 import Phaser from 'phaser';
 import { createMusic, loadMusicPref } from './audio/music';
 import { getSeasonInfo } from './core/seasons';
+import type { GameEvent } from './core/types';
 import { GameController } from './game/controller';
-import { FarmScene } from './game/FarmScene';
+import { EV_GAME_EVENT, FarmScene } from './game/FarmScene';
+import { idealTakeoffX } from './game/jump/physics';
+import { JUMP_SCENE, JumpScene, launchJump, type JumpMode } from './game/JumpScene';
 import { openStore } from './game/storage';
 import { T } from './ui/copy';
 import { setUiRoot } from './ui/dom';
 import { mountHud } from './ui/hud';
 import { mountLevelUp } from './ui/levelup';
+import { onBornEvent } from './ui/namePrompt';
 import { mountParentMenu } from './ui/parentMenu';
 import { openShop } from './ui/shop';
 import { mountNotifications, showToast } from './ui/toast';
@@ -55,8 +59,33 @@ function mountUi(scene: FarmScene): void {
   mountToolbar(ui, controller, scene);
   mountNotifications(scene, controller);
   mountLevelUp(scene);
+  scene.events.on(EV_GAME_EVENT, (e: GameEvent) => onBornEvent(controller, e)); // foals get a name prompt
   if (!persistent) showToast(T.noSave, 'error'); // progress lives only until the page closes
   if (controller.readOnly) showToast(T.updateGame, 'error'); // save is from a newer version: nothing is written
-  if (params.debug) (window as unknown as { __farma: unknown }).__farma = { controller, scene, game, music };
+  controller.onReadOnly = () => showToast(T.updateGame, 'error'); // a newer version saved meanwhile (another tab)
+  if (params.debug) {
+    // debug only: open the jump mini-game for a horse (first adult horse by default); results land in lastJump
+    const dbg: Record<string, unknown> = { controller, scene, game, music, idealTakeoffX };
+    // `retries` > 0 relaunches straight from onFinish (checks the exit contract: farm restored first)
+    dbg.jumpLaunches = 0;
+    const jump = (horseId?: string, mode: JumpMode = 'training', seed?: number, retries = 0): void => {
+      const id = horseId ?? controller.state.animals.find((a) => a.species === 'horse' && a.youngMsLeft <= 0)?.id ?? '';
+      dbg.lastJump = null;
+      dbg.jumpLaunches = (dbg.jumpLaunches as number) + 1;
+      launchJump(scene, {
+        horseId: id, mode, seed,
+        onFinish: (clean) => {
+          dbg.lastJump = { finished: true, clean, paused: controller.paused, ui: document.getElementById('ui')?.style.visibility };
+          dbg.jumpLog = [...((dbg.jumpLog as unknown[]) ?? []), dbg.lastJump];
+          if (retries > 0) jump(id, mode, seed, retries - 1);
+        },
+        onCancel: () => { dbg.lastJump = { finished: false, paused: controller.paused }; },
+      });
+    };
+    dbg.jump = jump;
+    dbg.jumpScene = () => game.scene.getScene(JUMP_SCENE);
+    (window as unknown as { __farma: unknown }).__farma = dbg;
+  }
 }
 game.scene.add('farm', FarmScene, true, { controller, onReady: mountUi });
+game.scene.add(JUMP_SCENE, new JumpScene(controller), false);

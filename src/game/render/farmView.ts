@@ -11,7 +11,7 @@ import type { Building, GameState, ProcessorKind, Season } from '../../core/type
 import { isoToScreen } from '../iso';
 import { blendTint, currentTint, mulTint, snowAmount } from '../seasonFx';
 import { animalAnchors, type Anchor } from './animalAnchors';
-import { animalTexture, statusIcon } from './animalArt';
+import { animalBodyTexture, gearLayers, statusIcon } from './animalArt';
 import { ViewCache } from './viewCache';
 
 /** Ground is flat (depth 0); objects sort by (x + y); highlight and icons float above. */
@@ -43,6 +43,7 @@ const FROST_ON_FIELD = 0.4;
 const DEPTH_SNOW = 1;
 const BUILDING_ICON_DY = 14; // processor product icon: bottom this far above the footprint's top corner
 const SAILS_TURN_MS = 2500; // one quarter turn of the mill sails (4-fold symmetric, so it loops seamlessly)
+const GEAR_DEPTH = 0.0001; // gear overlays sort just above their horse, in slot order
 
 interface BuildingView {
   bld: Phaser.GameObjects.Image;
@@ -57,6 +58,9 @@ interface LockView { img: Phaser.GameObjects.Image; price: Phaser.GameObjects.Te
 interface AnimalView {
   sprite: Phaser.GameObjects.Image;
   icon: Phaser.GameObjects.Image;
+  /** Gear overlays (adult horses), one per GEAR_SLOTS slot, created on first use; follow the sprite. */
+  gear: Phaser.GameObjects.Image[];
+  gearTint: number[]; // GEAR colour per slot (multiplied with the season tint)
   buildingId: string;
   ax: number; ay: number; // own spot in front of the building (world px), see animalAnchors
   tx: number; ty: number; // wander target (world px)
@@ -81,7 +85,11 @@ export class FarmView {
     v.spin?.remove();
     for (const img of [v.bld, v.roof, v.trough, v.icon, v.sails]) img?.destroy();
   });
-  private animals = new ViewCache<AnimalView>((v) => { v.sprite.destroy(); v.icon.destroy(); });
+  private animals = new ViewCache<AnimalView>((v) => {
+    v.sprite.destroy();
+    v.icon.destroy();
+    for (const img of v.gear) img.destroy();
+  });
   private buildingById = new Map<string, Building>();
   /** Head positions of animals removed in the last refresh (a sold horse's gain float starts there). */
   private goneAnimals = new Map<string, { x: number; y: number }>();
@@ -145,7 +153,10 @@ export class FarmView {
     for (const t of this.trees) t.img.setTint(this.treeTint());
     for (const img of this.crops.values()) img.setTint(this.tint);
     for (const v of this.buildings.values()) for (const img of [v.bld, v.trough, v.roof, v.sails]) img?.setTint(this.tint);
-    for (const v of this.animals.values()) v.sprite.setTint(this.tint);
+    for (const v of this.animals.values()) {
+      v.sprite.setTint(this.tint);
+      v.gear.forEach((img, i) => img.setTint(mulTint(v.gearTint[i], this.tint)));
+    }
   }
 
   /** Snow on the ground (frost on fields) and snow caps on roofs, alpha = current snow amount. */
@@ -188,8 +199,12 @@ export class FarmView {
           v.sprite.setFlipX(dx > 0); // sprites face left
         }
       }
-      v.sprite.setDepth(animalDepth(b, v.sprite.y));
+      const depth = animalDepth(b, v.sprite.y);
+      v.sprite.setDepth(depth);
       v.icon.setPosition(v.sprite.x, v.sprite.y - v.sprite.height); // above the head (horses are taller)
+      for (let i = 0; i < v.gear.length; i++) {
+        v.gear[i].setPosition(v.sprite.x, v.sprite.y).setFlipX(v.sprite.flipX).setDepth(depth + GEAR_DEPTH * (i + 1));
+      }
     }
   }
 
@@ -374,8 +389,9 @@ export class FarmView {
         const x = anchor.x + (Math.random() * 2 - 1) * WANDER_X;
         const y = anchor.y + (Math.random() * 2 - 1) * WANDER_Y;
         v = {
-          sprite: this.scene.add.image(x, y, textureFor(animalTexture(a), season)).setOrigin(0.5, 1).setDepth(animalDepth(b, y)).setTint(this.tint),
+          sprite: this.scene.add.image(x, y, animalBodyTexture(a, season)).setOrigin(0.5, 1).setDepth(animalDepth(b, y)).setTint(this.tint),
           icon: this.scene.add.image(x, y - 20, 'icon-heart').setOrigin(0.5, 1).setDepth(DEPTH.icon).setVisible(false),
+          gear: [], gearTint: [],
           buildingId: b.id, ax: anchor.x, ay: anchor.y, tx: x, ty: y, wait: Math.random() * 2000,
         };
         this.animals.set(a.id, v);
@@ -383,8 +399,9 @@ export class FarmView {
         // a neighbour left: walk over to the new spot
         v.ax = anchor.x; v.ay = anchor.y; v.tx = anchor.x; v.ty = anchor.y; v.wait = 0;
       }
-      const key = textureFor(animalTexture(a), season);
+      const key = animalBodyTexture(a, season);
       if (v.sprite.texture.key !== key) v.sprite.setTexture(key);
+      this.refreshGear(v, gearLayers(a));
       const icon = statusIcon(a);
       v.icon.setVisible(icon !== null);
       if (icon && v.icon.texture.key !== icon) v.icon.setTexture(icon);
@@ -392,6 +409,27 @@ export class FarmView {
     this.goneAnimals.clear();
     for (const [id, v] of this.animals) if (!seen.has(id)) this.goneAnimals.set(id, { x: v.sprite.x, y: v.sprite.y - v.sprite.height });
     this.animals.prune(seen);
+  }
+
+  /** Shows/tints the gear overlays of one animal; images are created the first time a slot is worn. */
+  private refreshGear(v: AnimalView, layers: ReturnType<typeof gearLayers>): void {
+    if (v.gear.length === 0 && layers.every((l) => l === null)) return;
+    layers.forEach((layer, i) => {
+      let img = v.gear[i];
+      if (!img) {
+        img = this.scene.add.image(v.sprite.x, v.sprite.y, layer?.key ?? 'gear-blanket').setOrigin(0.5, 1)
+          .setDepth(v.sprite.depth + GEAR_DEPTH * (i + 1)).setFlipX(v.sprite.flipX);
+        v.gear[i] = img;
+        v.gearTint[i] = -1;
+      }
+      img.setVisible(layer !== null);
+      if (!layer) return;
+      if (img.texture.key !== layer.key) img.setTexture(layer.key);
+      if (v.gearTint[i] !== layer.tint) {
+        v.gearTint[i] = layer.tint;
+        img.setTint(mulTint(layer.tint, this.tint));
+      }
+    });
   }
 }
 

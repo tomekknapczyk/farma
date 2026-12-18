@@ -10,7 +10,8 @@ export class FakeObj {
   setTint() { return this; }
   setAlpha() { return this; }
   setResolution() { return this; }
-  setFlipX() { return this; }
+  flipX = false;
+  setFlipX(f: boolean) { this.flipX = f; return this; }
   setAngle(a: number) { this.angle = a; return this; }
   setVisible(v: boolean) { this.visible = v; return this; }
   setTexture(k: string) { this.texture.key = k; return this; }

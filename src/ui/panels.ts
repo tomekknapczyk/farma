@@ -6,15 +6,16 @@ import {
   animalStatus, callVet, capacity, collectProduct, fillTrough, giveTreat, troughCap, upgradeBuilding,
 } from '../core/animals';
 import { BREEDS, BUILDINGS, PROCESSORS, SPECIES, UPGRADE } from '../core/config';
-import { sellHorse } from '../core/horses';
 import { collectProcessor, loadProcessor } from '../core/processors';
 import type { BreedId, Building, CropId, GameState, ProcessorKind } from '../core/types';
 import type { GameController } from '../game/controller';
 import type { FarmScene } from '../game/FarmScene';
 import { statusIcon } from '../game/render/animalArt';
+import { openArenaPanel, trophyCabinet } from './arena';
 import { T } from './copy';
 import { btn, el, live, openModal, price } from './dom';
 import { animalIcon, icon, itemIcon } from './icons';
+import { openHorsePanel } from './horse';
 import { report, showToast } from './toast';
 
 const FEED_STEPS = [[1, T.one], [5, T.five]] as const;
@@ -23,6 +24,7 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
   const b0 = controller.state.buildings.find((v) => v.id === buildingId);
   if (!b0) return;
   if (b0.kind in PROCESSORS) { openProcessorPanel(controller, scene, buildingId); return; }
+  if (b0.kind === 'arena') { openArenaPanel(controller, scene, buildingId); return; }
   const m = openModal(T.building[b0.kind], `bld-${b0.kind}`);
   let feeding = false;
 
@@ -31,7 +33,8 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
     const b = s.buildings.find((v) => v.id === buildingId);
     const animals = s.animals.filter((a) => a.buildingId === buildingId).map((a) => [a.id, animalStatus(a), a.breed]);
     const upCost = UPGRADE.cost[b0.kind] ?? Infinity;
-    return JSON.stringify([feeding, b, animals, s.storage, s.level, s.coins >= upCost, s.ownedBreeds]);
+    const names = animals.length && b0.kind === 'stable' ? s.animals.map((a) => a.name) : [];
+    return JSON.stringify([feeding, b, animals, names, s.storage, s.level, s.coins >= upCost, s.ownedBreeds, s.rosettes, s.trophies.length]);
   };
   const view = live((fn) => controller.subscribe(fn), key, m.body, (into) => {
     const s = controller.state;
@@ -51,13 +54,14 @@ export function openBuildingPanel(controller: GameController, scene: FarmScene, 
     const herd = el('div', 'herd');
     for (const a of animals) {
       const st = statusIcon(a);
-      const card = btn({ icon: animalIcon(a), cls: 'animal', onTap: () => openAnimalPanel(controller, scene, a.id) });
+      const named = a.species === 'horse' && a.name;
+      const card = btn({ icon: animalIcon(a), label: named || undefined, cls: `animal${named ? ' named' : ''}`, onTap: () => openAnimalPanel(controller, scene, a.id) });
       if (st) card.append(icon(st, 'status-badge'));
       herd.append(card);
     }
     into.append(el('div', 'section-head', icon(SPECIES_ICON[b.kind], 'row-icon'), `${animals.length}/${capacity(b)}`), herd);
 
-    if (b.kind === 'stable') into.append(breedCollection(s));
+    if (b.kind === 'stable') into.append(breedCollection(s), trophyCabinet(s));
 
     const upCost = UPGRADE.cost[b.kind];
     if (!b.upgraded && upCost !== undefined) {
@@ -131,6 +135,7 @@ export function openProcessorPanel(controller: GameController, scene: FarmScene,
 const SPECIES_ICON: Record<Building['kind'], string> = {
   coop: 'chicken', barn: 'cow', stable: 'horse-pony',
   pen: 'sheep', mill: 'icon-flour', dairy: 'icon-cheese',
+  arena: 'bld-arena',
 };
 
 function feedChooser(controller: GameController, b: Building): HTMLElement {
@@ -152,6 +157,7 @@ function feedChooser(controller: GameController, b: Building): HTMLElement {
 export function openAnimalPanel(controller: GameController, scene: FarmScene, animalId: string): void {
   const a0 = controller.state.animals.find((v) => v.id === animalId);
   if (!a0) return;
+  if (a0.species === 'horse') { openHorsePanel(controller, scene, animalId); return; } // horses have their own close-up
   const title = a0.breed ? T.breed[a0.breed] : T.species[a0.species];
   const m = openModal(title, animalIcon(a0));
 
@@ -183,18 +189,11 @@ export function openAnimalPanel(controller: GameController, scene: FarmScene, an
       icon: 'icon-sick', label: T.vet, sub: price(def.vet, s.coins < def.vet ? 'short' : ''), disabled: !a.sick,
       onTap: () => { report(controller.act(callVet, a.id)); },
     }));
-    if (a.species === 'horse' && a.breed) {
-      actions.append(btn({
-        icon: 'icon-coin', label: T.sell, sub: price(BREEDS[a.breed].sale),
-        onTap: () => { if (report(controller.act(sellHorse, a.id))) m.close(); },
-      }));
-    }
     const building = s.buildings.find((v) => v.id === a.buildingId);
     if (building) {
       actions.append(btn({ icon: `bld-${building.kind}`, cls: 'wide-icon', onTap: () => openBuildingPanel(controller, scene, building.id) }));
     }
     into.append(actions);
-    if (a.species === 'horse') into.append(breedCollection(s));
   });
   m.onClose(view.stop);
 }

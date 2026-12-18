@@ -52,6 +52,17 @@ describe('GameController', () => {
     c.dispose();
   });
 
+  it('paused (mini-game open): step does not advance farm time; resumes when unpaused', () => {
+    const c = new GameController(fakeStore(), opts());
+    const t0 = c.state.timeMs;
+    c.paused = true;
+    c.step(1000);
+    expect(c.state.timeMs).toBe(t0);
+    c.paused = false;
+    c.step(1000);
+    expect(c.state.timeMs).toBe(t0 + 1000);
+  });
+
   it('autosaves after 5 s of real time', () => {
     const st = fakeStore();
     const c = new GameController(st, opts());
@@ -180,7 +191,7 @@ describe('GameController', () => {
 
 describe('GameController: read-only (save from a newer game version)', () => {
   beforeEach(() => setVisibility('visible'));
-  const newer = JSON.stringify({ ...createInitialState(1), version: 3, coins: 555 });
+  const newer = JSON.stringify({ ...createInitialState(1), version: 4, coins: 555 });
   const roStore = () => fakeStore({ [SAVE_KEY]: newer });
 
   it('starts read-only on a fresh farm and never writes', async () => {
@@ -202,6 +213,34 @@ describe('GameController: read-only (save from a newer game version)', () => {
     c.dispose();
   });
 
+  it('a newer save written by another tab mid-game is never overwritten: switch to read-only, notify once', () => {
+    const st = fakeStore();
+    const c = new GameController(st, opts());
+    const onReadOnly = vi.fn();
+    c.onReadOnly = onReadOnly;
+    c.save();
+    expect(st.setItem).toHaveBeenCalledTimes(1);
+    st.data[SAVE_KEY] = newer; // e.g. an updated game in another tab
+    st.setItem.mockClear();
+    c.act(() => ({ ok: true }));
+    for (let i = 0; i < 6; i++) c.step(1000);
+    c.save();
+    expect(st.setItem).not.toHaveBeenCalled();
+    expect(st.data[SAVE_KEY]).toBe(newer);
+    expect(c.readOnly).toBe(true);
+    expect(onReadOnly).toHaveBeenCalledTimes(1);
+    c.dispose();
+  });
+
+  it('an unreadable or older stored save does not block writing', () => {
+    const st = fakeStore({ [SAVE_KEY]: '{oops' });
+    const c = new GameController(st, opts());
+    c.save();
+    expect(c.readOnly).toBe(false);
+    expect(JSON.parse(st.data[SAVE_KEY]).version).toBeGreaterThan(0);
+    c.dispose();
+  });
+
   it('a normal save is not read-only', () => {
     const c = new GameController(fakeStore(), opts());
     expect(c.readOnly).toBe(false);
@@ -217,10 +256,10 @@ describe('GameController: read-only (save from a newer game version)', () => {
     for (const k of ['potato', 'sunflower', 'strawberry', 'wool', 'flour', 'cheese']) delete v1.storage[k];
     for (const k of ['potato', 'sunflower', 'strawberry']) delete v1.freeSeeds[k];
     expect(await c.importSave(file(JSON.stringify(v1)))).toBe(true);
-    expect(c.state.version).toBe(2);
+    expect(c.state.version).toBe(3);
     expect(c.state.coins).toBe(66);
     expect(c.state.storage.wool).toBe(0);
-    expect(JSON.parse(st.data[SAVE_KEY]).version).toBe(2);
+    expect(JSON.parse(st.data[SAVE_KEY]).version).toBe(3);
     c.dispose();
   });
 });
@@ -267,7 +306,7 @@ describe('GameController.exportSave', () => {
     const arg = nav.share.mock.calls[0][0] as { files: File[]; title: string };
     expect(arg.title).toBe('Farma');
     expect(arg.files[0].name).toMatch(/^farma-kopia-\d{4}-\d{2}-\d{2}\.json$/);
-    expect(JSON.parse(await arg.files[0].text()).version).toBe(2);
+    expect(JSON.parse(await arg.files[0].text()).version).toBe(3);
     expect(click).not.toHaveBeenCalled();
     c.dispose();
   });

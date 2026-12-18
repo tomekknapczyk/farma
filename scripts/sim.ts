@@ -13,6 +13,10 @@
 // (loading is free), finished processor output is collected (1 tap); the harvester (1 tap = every ready field in
 // a 3x3 square, greedy best square) is bought at its unlock and the tractor then only waters; open orders are
 // fulfilled as soon as storage covers them (free), stock they need is not sold, orders stuck > 20 min are discarded.
+// v3a (Task 5): the arena is built like other buildings (lvl 5). Horses: brush / hooves when off cooldown and hearts < 3
+// (1 tap each); each adult horse is trained every rest period (1 tap, 6/8 clean jumps, bot busy 30 s); one competition per
+// season (1 tap, 10/12 clean, busy 30 s). When a trough is empty and storage has none of its feed, 10 units are bought on
+// the market (free of taps) - the coins spent are reported. Tuned 2026-12-18 (see spec section 7).
 // Note: seeds barely differ, only weather and sickness are random.
 import { BUILDINGS, CROPS, FIELD_COST, HARVESTER, MAP_SIZE, MAX_LEVEL, PARCEL_SIZE, PROCESSORS, SPECIES, TRACTOR, parcelCost } from '../src/core/config';
 import { buildBuilding, buyAnimal, callVet, capacity, collectProduct, fillTrough, upgradeBuilding } from '../src/core/animals';
@@ -20,6 +24,9 @@ import { buildField, canPlantNow, harvest, isReady, plant, water } from '../src/
 import { isUnlocked, sell } from '../src/core/economy';
 import { buyHarvester, useHarvester } from '../src/core/harvester';
 import { buyHorse, sellHorse } from '../src/core/horses';
+import { currentCompetition, canTrain, finishCompetition, finishTraining, hasArena, startCompetition } from '../src/core/arena';
+import { brushHorse, cleanHooves } from '../src/core/horsecare';
+import { buyCrop, marketPrice } from '../src/core/market';
 import { buyParcel, canPlace } from '../src/core/map';
 import { fulfillOrder, discardOrder } from '../src/core/orders';
 import { collectProcessor, loadProcessor } from '../src/core/processors';
@@ -36,6 +43,36 @@ function arg(name: string, def: number): number {
 }
 
 const FEED_STOCK = 10;
+// buyfeed 1 = only when the crop cannot be planted now (the winter emergency), 2 = whenever a trough is empty (ablation)
+const BUY_FEED = arg('buyfeed', 1), BUY_FEED_ON = BUY_FEED >= 1, HORSES = arg('horses', 1) === 1; // ablation switches
+const TRAIN_CLEAN = 6, COMPETE_CLEAN = 10, RUN_MS = 30000;
+let feedSpent = 0, feedBought = 0, trainings = 0, competitions = 0;
+let busy: { until: number; kind: 'train' | 'compete'; horseId: string; clean: number } | null = null;
+
+function horseStep(s: GameState, ctx: Ctx, bud: { taps: number }): void {
+  if (busy) {
+    if (s.timeMs < busy.until) return;
+    if (busy.kind === 'train') { if (finishTraining(s, ctx, busy.horseId, busy.clean).ok) trainings++; }
+    else if (finishCompetition(s, ctx, busy.horseId, busy.clean).ok) competitions++;
+    busy = null;
+  }
+  const tap = (): boolean => { if (bud.taps < 1) return false; bud.taps -= 1; return true; };
+  const horses = s.animals.filter((a) => a.species === 'horse' && a.careAtMs && !a.sick);
+  for (const h of horses) {
+    if ((h.happiness ?? 0) >= 3) continue;
+    if (s.timeMs >= h.careAtMs!.brush && tap()) brushHorse(s, ctx, h.id);
+    if ((h.happiness ?? 0) < 3 && s.timeMs >= h.careAtMs!.hooves && tap()) cleanHooves(s, ctx, h.id);
+  }
+  if (!hasArena(s)) return;
+  const adults = horses.filter((h) => h.youngMsLeft <= 0);
+  if (currentCompetition(s).available && adults.length > 0 && bud.taps >= 1) {
+    const best = adults.slice().sort((a, b) => (b.skill ?? 0) - (a.skill ?? 0))[0];
+    if (startCompetition(s, ctx, best.id).ok) { tap(); busy = { until: s.timeMs + RUN_MS, kind: 'compete', horseId: best.id, clean: COMPETE_CLEAN }; return; }
+  }
+  for (const h of adults) {
+    if (canTrain(s, h.id).ok && tap()) { busy = { until: s.timeMs + RUN_MS, kind: 'train', horseId: h.id, clean: TRAIN_CLEAN }; return; }
+  }
+}
 const CROP_IDS = Object.keys(CROPS) as CropId[];
 
 function findSpot(s: GameState, w: number, h: number, fromEnd: boolean): [number, number] | null {
@@ -120,7 +157,18 @@ function cheapScan(s: GameState, ctx: Ctx, bud: { taps: number; seen: Map<string
   // troughs
   for (const b of s.buildings) {
     if (!s.animals.some((a) => a.buildingId === b.id)) continue;
-    for (const item of BUILDINGS[b.kind].feeds) {
+    const feeds = BUILDINGS[b.kind].feeds;
+    // market: only when the building has none of its feeds in storage; the cheapest feed that is out of season / unplantable
+    if (BUY_FEED_ON && b.trough < 5 && s.level >= 2 && feeds.every((i) => s.storage[i] === 0)) {
+      const cands = feeds.filter((i) => isUnlocked(s, { crop: i }) && (BUY_FEED === 2 || !canPlantNow(s, i).ok))
+        .sort((x, y) => marketPrice(s, x) - marketPrice(s, y));
+      const item = cands[0];
+      if (item && s.coins >= 10 * marketPrice(s, item)) {
+        const r = buyCrop(s, ctx, item, 10);
+        if (r.ok) { feedSpent += r.n ?? 0; feedBought += 10; }
+      }
+    }
+    for (const item of feeds) {
       if (b.trough < 5 && s.storage[item] > 0) fillTrough(s, ctx, b.id, item, 10);
     }
   }
@@ -200,8 +248,9 @@ function main(): void {
   const reached: number[] = [0];
   const steps = Math.round(hours * 3600);
   for (let i = 0; i < steps; i++) {
-    bud.taps = Math.min(taps, bud.taps + taps / 60);
-    cheapScan(s, ctx, bud);
+    if (!busy) bud.taps = Math.min(taps, bud.taps + taps / 60); // no tap accrual during a mini-game run
+    if (HORSES) horseStep(s, ctx, bud);
+    if (!busy) cheapScan(s, ctx, bud);
     if (i % 10 === 0) buyStep(s, ctx);
     tick(s, ctx, 1000);
     ctx.events.length = 0;
@@ -214,6 +263,7 @@ function main(): void {
   console.log('level | game minute');
   for (let l = 2; l <= MAX_LEVEL; l++) console.log(`${String(l).padStart(5)} | ${reached[l - 1] ?? 'not reached'}`);
   console.log(`5th field at min ${fifthField}, first coop at min ${firstCoop}`);
+  console.log(`horse: trainings ${trainings}, competitions ${competitions}, trophies ${s.trophies.length}, feed bought ${feedBought} for ${feedSpent} coins`);
   console.log(`coins ${s.coins}, level ${s.level}, fields ${s.fields.length}, animals ${s.animals.length}, parcels ${s.parcels.filter(Boolean).length}, tractor ${s.hasTractor}`);
 }
 main();

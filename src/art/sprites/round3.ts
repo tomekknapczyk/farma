@@ -186,7 +186,7 @@ function sheepSprites(): PixelSprite[] {
 // appaloosa with dark leopard spots. Winter: a blanket like the other breeds.
 // ---------------------------------------------------------------------------------------------
 
-const BREEDS: Record<string, Breed> = {
+export const BREEDS: Record<string, Breed> = {
   haflinger: {
     H: { fill: 'o', light: 't', shade: 'b', line: 'B' },
     h: { fill: 'b', shade: 'B', line: 'B' },
@@ -208,7 +208,7 @@ const BREEDS: Record<string, Breed> = {
 };
 
 // leopard spots (x, y), denser on the rump; the round-2 dapple cells ('S') are cleared first
-const HORSE_SPOTS: [number, number][] = [
+export const HORSE_SPOTS: [number, number][] = [
   [5, 6], [8, 5], [10, 8], [12, 10], [13, 12], [14, 9], [16, 8], [16, 11], [17, 10], [18, 12],
   [19, 8], [19, 9], [20, 11], [15, 13], [17, 15], [10, 15],
 ];

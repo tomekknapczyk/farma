@@ -1,7 +1,8 @@
 import { capacity } from './animals';
-import { BREEDS, XP } from './config';
+import { BREEDS, HORSE_CARE, XP } from './config';
 import { addXp, isUnlocked, spend } from './economy';
-import { newId } from './state';
+import { horseSalePrice, suggestName } from './horsecare';
+import { newHorseFields, newId } from './state';
 import type { ActionResult, Animal, BreedId, Ctx, GameState, Rng } from './types';
 
 /** Picks two distinct parents uniformly (rng draws: index A, index B, then a 50/50 breed pick) and returns
@@ -17,16 +18,17 @@ export function inheritBreed(parents: Animal[], rng: Rng): BreedId {
 }
 
 export function buyHorse(s: GameState, ctx: Ctx, breed: BreedId, buildingId: string): ActionResult {
-  void ctx;
   const def = BREEDS[breed];
   const b = s.buildings.find((v) => v.id === buildingId);
   if (!def || !b || b.kind !== 'stable') return { ok: false, reason: 'invalid' };
   if (!isUnlocked(s, { breed })) return { ok: false, reason: 'locked' };
   if (s.animals.filter((a) => a.buildingId === b.id).length >= capacity(b)) return { ok: false, reason: 'full' };
   if (!spend(s, def.cost)) return { ok: false, reason: 'no-money' };
+  const id = newId(s, 'a');
   s.animals.push({
-    id: newId(s, 'a'), species: 'horse', breed, buildingId: b.id, youngMsLeft: 0, sick: false, cycleMs: -1,
+    id, species: 'horse', breed, buildingId: b.id, youngMsLeft: 0, sick: false, cycleMs: -1,
     productReady: false, treat: false, bornOnFarm: false,
+    ...newHorseFields(id, HORSE_CARE.startBought, suggestName(s, ctx.rng)),
   });
   if (!s.ownedBreeds.includes(breed)) s.ownedBreeds.push(breed);
   return { ok: true };
@@ -38,7 +40,7 @@ export function sellHorse(s: GameState, ctx: Ctx, animalId: string): ActionResul
   const a = idx >= 0 ? s.animals[idx] : undefined;
   if (!a || a.species !== 'horse' || a.breed === null) return { ok: false, reason: 'invalid' };
   if (a.youngMsLeft > 0) return { ok: false, reason: 'young' };
-  const coins = BREEDS[a.breed].sale;
+  const coins = horseSalePrice(a);
   const b = s.buildings.find((v) => v.id === a.buildingId);
   s.coins += coins;
   s.animals.splice(idx, 1);
