@@ -1,9 +1,9 @@
 import {
   BREEDS, BUILDINGS, CROPS, GEAR, GEAR_SLOTS, MAX_HEARTS, MAX_LEVEL, PROCESSORS, PRODUCTS, SPECIES,
-  WEATHER_TABLE,
+  MAP_SIZE, WEATHER_TABLE, WORKERS, WORKER_LOOKS,
 } from './config';
 import { normalizeProgress } from './economy';
-import { createInitialState, defaultHorseName, emptyOutfit, newHorseFields } from './state';
+import { createInitialState, defaultHorseName, defaultWorkerName, emptyOutfit, newHorseFields } from './state';
 import type { GameState } from './types';
 
 export const SAVE_KEY = 'farma.save.v1';
@@ -12,7 +12,9 @@ export const CORRUPT_KEY = 'farma.save.corrupt';
 export const BACKUP_V1_KEY = 'farma.save.backup-v1';
 /** Raw v1/v2 save text, written once at the first migration to v3 and never overwritten. */
 export const BACKUP_V2_KEY = 'farma.save.backup-v2';
-export const SAVE_VERSION = 3;
+/** Raw v1/v2/v3 save text, written once at the first migration to v4 and never overwritten. */
+export const BACKUP_V3_KEY = 'farma.save.backup-v3';
+export const SAVE_VERSION = 4;
 
 /** readOnly = the save belongs to a newer game version: play on a fresh farm, write nothing. */
 export type LoadResult = { state: GameState; readOnly: boolean };
@@ -67,15 +69,17 @@ function validOrder(o: unknown): boolean {
 
 /**
  * Brings an older save object up to the current version, in place, and returns it; steps are chained
- * (v1 -> v2 -> v3). Each step only adds keys the older version never had; nothing present changes.
+ * (v1 -> v2 -> v3 -> v4). Each step only adds keys the older version never had; nothing present changes.
  * v1 -> v2: new items and free seeds = 0, hasHarvester, orders, ordersAtMs, proc on mill/dairy.
  * v2 -> v3: horses get name (stable pick by id), 2 hearts, skill 0, no cooldowns, empty outfit; the farm gets
  * rosettes 0, no trophies, no gear, competition null.
- * Anything not version 1 or 2 is returned untouched.
+ * v3 -> v4: workers = [].
+ * Anything not version 1, 2 or 3 is returned untouched.
  */
 export function migrate(o: Record<string, unknown>): Record<string, unknown> {
   if (o.version === 1) migrateV1toV2(o);
   if (o.version === 2) migrateV2toV3(o);
+  if (o.version === 3) migrateV3toV4(o);
   return o;
 }
 
@@ -114,6 +118,11 @@ function migrateV2toV3(o: Record<string, unknown>): void {
   if (!('ownedGear' in o)) o.ownedGear = [];
   if (!('competition' in o)) o.competition = null;
   o.version = 3;
+}
+
+function migrateV3toV4(o: Record<string, unknown>): void {
+  if (!('workers' in o)) o.workers = [];
+  o.version = 4;
 }
 
 /** The save's version number, or null when it is not a JSON object with a numeric version. */
@@ -177,10 +186,55 @@ function validCompetition(c: unknown): boolean {
   return c === null || (isObj(c) && isNum(c.year) && oneOf(c.season, SEASONS) && isBool(c.done));
 }
 
+const WORKER_NEEDS = ['feed', 'input', 'coins', 'sick', 'sleep', 'contract'];
+const ANIMAL_JOB_KINDS = ['coop', 'barn', 'pen'];
+const onMap = (v: unknown): v is number => isNum(v) && v >= 0 && v < MAP_SIZE;
+
+/** A job that no longer fits the farm (building gone or of another kind, unknown crop, no fields left) -> null. */
+function repairJob(j: unknown, o: Record<string, unknown>): unknown {
+  if (!isObj(j)) return null;
+  const kindOf = (id: unknown) => (o.buildings as { id: string; kind: string }[]).find((b) => b.id === id)?.kind;
+  if (j.kind === 'animals') return ANIMAL_JOB_KINDS.includes(kindOf(j.buildingId) as string) ? j : null;
+  if (j.kind === 'miller') return PROCESSOR_KINDS.includes(kindOf(j.buildingId) as string) ? j : null;
+  if (j.kind === 'farmer' && oneOf(j.crop, CROP_IDS) && Array.isArray(j.fieldIds)) {
+    const fieldIds = (o.fields as { id: string }[]).map((f) => f.id);
+    const kept = [...new Set(j.fieldIds.filter((f) => isStr(f) && fieldIds.includes(f)))].slice(0, WORKERS.farmerFields);
+    return kept.length > 0 ? { kind: 'farmer', crop: j.crop, fieldIds: kept } : null;
+  }
+  return null;
+}
+
+/**
+ * Workers never discard a farm: not an array -> []; an entry that is not an object with a string id (or whose id
+ * is already taken) is dropped; every other field is repaired in place (spec 2-4).
+ */
+function repairWorkers(o: Record<string, unknown>, takenIds: Set<string>): void {
+  if (!Array.isArray(o.workers)) { o.workers = []; return; }
+  const barracks = (o.buildings as { kind: string; x: number; y: number }[]).find((b) => b.kind === 'barracks');
+  const home = barracks ? { x: barracks.x + 1, y: barracks.y + 1 } : { x: 0, y: 0 };
+  const kept: Record<string, unknown>[] = [];
+  for (const w of o.workers as unknown[]) {
+    if (!isObj(w) || !isStr(w.id) || takenIds.has(w.id)) continue;
+    takenIds.add(w.id);
+    if (!isStr(w.name) || w.name.trim() === '') w.name = defaultWorkerName(w.id);
+    else w.name = capName(w.name);
+    if (!oneOf(w.look, WORKER_LOOKS)) w.look = 'hat';
+    if (!isNum(w.contractUntilMs)) w.contractUntilMs = o.timeMs;
+    if (!isNum(w.nextActMs)) w.nextActMs = o.timeMs;
+    if (!(onMap(w.x) && onMap(w.y))) { w.x = home.x; w.y = home.y; }
+    if (!(onMap(w.tx) && onMap(w.ty))) { w.tx = w.x; w.ty = w.y; }
+    if (!oneOf(w.need, WORKER_NEEDS)) w.need = null;
+    if (!isBool(w.working)) w.working = false;
+    w.job = repairJob(w.job, o);
+    kept.push(w);
+  }
+  o.workers = kept;
+}
+
 export function deserialize(json: string): GameState | null {
   let parsed: unknown;
   try { parsed = JSON.parse(json); } catch { return null; }
-  if (!isObj(parsed) || ![1, 2, SAVE_VERSION].includes(parsed.version as number)) return null;
+  if (!isObj(parsed) || ![1, 2, 3, SAVE_VERSION].includes(parsed.version as number)) return null;
   const o = migrate(parsed);
   if (!isNum(o.timeMs) || !isNum(o.coins) || o.coins < 0 || !isNum(o.xp) || !isNum(o.level)
     || !Number.isInteger(o.level) || o.level < 1 || o.level > MAX_LEVEL
@@ -208,12 +262,13 @@ export function deserialize(json: string): GameState | null {
   if (!Array.isArray(o.ownedGear)) return null;
   o.ownedGear = o.ownedGear.filter((g) => isStr(g) && hasGear(g));
   if (!validCompetition(o.competition)) return null;
+  repairWorkers(o, new Set(ids));
   return o as unknown as GameState;
 }
 
 /**
- * Never throws. v1/v2 saves are migrated (raw text kept once under BACKUP_V1_KEY for v1 and under BACKUP_V2_KEY for
- * v1 and v2, each only if that key is empty); a save from a newer version is
+ * Never throws. v1/v2/v3 saves are migrated (raw text kept once under BACKUP_V1_KEY for v1, BACKUP_V2_KEY for
+ * v1 and v2, BACKUP_V3_KEY for v1-v3, each only if that key is empty); a save from a newer version is
  * left alone: read-only fresh farm and no write at all. A corrupt save goes to CORRUPT_KEY. Loading never changes
  * the level (normalizeProgress only raises xp to the level's threshold).
  */
@@ -232,6 +287,7 @@ export function loadGame(store: Store, seed: number): LoadResult {
     };
     if (version === 1) backup(BACKUP_V1_KEY);
     if (version === 1 || version === 2) backup(BACKUP_V2_KEY);
+    if (version !== null && version <= 3) backup(BACKUP_V3_KEY);
     return { state: s, readOnly: false };
   }
   try { store.setItem(CORRUPT_KEY, raw); } catch { /* ignore quota errors */ }

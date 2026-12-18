@@ -1,11 +1,11 @@
-import { HORSE_NAMES, PARCEL_SIZE, MAP_SIZE, START_COINS, START_FIELDS, START_PARCEL } from './config';
+import { HORSE_NAMES, WORKER_NAMES, PARCEL_SIZE, MAP_SIZE, START_COINS, START_FIELDS, START_PARCEL } from './config';
 import type { Animal, GameState, Outfit } from './types';
 
 export function createInitialState(_seed: number): GameState {
   const parcels = new Array<boolean>((MAP_SIZE / PARCEL_SIZE) ** 2).fill(false);
   parcels[START_PARCEL] = true;
   const s: GameState = {
-    version: 3,
+    version: 4,
     timeMs: 0,
     coins: START_COINS,
     xp: 0,
@@ -32,6 +32,7 @@ export function createInitialState(_seed: number): GameState {
     trophies: [],
     ownedGear: [],
     competition: null,
+    workers: [],
   };
   for (const [x, y] of START_FIELDS) {
     s.fields.push({ id: newId(s, 'f'), x, y, crop: null, growthMs: 0, watered: false });
@@ -49,9 +50,18 @@ export function emptyOutfit(): Outfit {
 
 /** Stable name pick for a horse id (used for horses migrated from v1/v2 saves): HORSE_NAMES[hash(id) % n]. */
 export function defaultHorseName(id: string): string {
+  return HORSE_NAMES[hashId(id) % HORSE_NAMES.length];
+}
+
+/** Stable name pick for a worker id (repairs a bad worker name in a save). */
+export function defaultWorkerName(id: string): string {
+  return WORKER_NAMES[hashId(id) % WORKER_NAMES.length];
+}
+
+function hashId(id: string): number {
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  return HORSE_NAMES[h % HORSE_NAMES.length];
+  return h;
 }
 
 /** The v3 horse fields (spec 2.1) with fresh values; name defaults to defaultHorseName(id). */

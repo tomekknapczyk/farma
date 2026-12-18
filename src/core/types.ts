@@ -3,7 +3,7 @@ export type ProductId = 'egg' | 'milk' | 'wool' | 'flour' | 'cheese';
 export type ItemId = CropId | ProductId;
 export type SpeciesId = 'chicken' | 'cow' | 'horse' | 'sheep';
 export type BreedId = 'pony' | 'arabian' | 'friesian' | 'haflinger' | 'appaloosa';
-export type BuildingKind = 'coop' | 'barn' | 'stable' | 'pen' | 'mill' | 'dairy' | 'arena';
+export type BuildingKind = 'coop' | 'barn' | 'stable' | 'pen' | 'mill' | 'dairy' | 'arena' | 'barracks';
 export type ProcessorKind = 'mill' | 'dairy';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type WeatherKind = 'sun' | 'rain' | 'heat' | 'snow';
@@ -37,8 +37,25 @@ export interface Animal {
   trainAtMs?: number;       // game time when training is possible again
   outfit?: Outfit;
 }
+export type WorkerLook = 'hat' | 'scarf' | 'cap' | 'beret';
+export type WorkerNeed = 'feed' | 'input' | 'coins' | 'sick' | 'sleep' | 'contract';
+export type WorkerJob =
+  | { kind: 'animals'; buildingId: string }                    // coop | barn | pen
+  | { kind: 'farmer'; crop: CropId; fieldIds: string[] }        // 1..WORKERS.farmerFields
+  | { kind: 'miller'; buildingId: string };                     // mill | dairy
+export interface Worker {
+  id: string; name: string; look: WorkerLook;
+  contractUntilMs: number;   // game time; timeMs >= this = contract over
+  job: WorkerJob | null;
+  x: number; y: number;      // position in tiles (fractional)
+  tx: number; ty: number;    // walk target (== x,y when standing)
+  nextActMs: number;         // game time of the next round/step
+  need: WorkerNeed | null;   // speech bubble
+  working: boolean;          // true for a short moment after finishing work (animation)
+}
+export interface WorkerCandidate { name: string; look: WorkerLook }
 export interface GameState {
-  version: 3; timeMs: number; coins: number; xp: number; level: number;
+  version: 4; timeMs: number; coins: number; xp: number; level: number;
   storage: Record<ItemId, number>;
   freeSeeds: Record<CropId, number>;
   parcels: boolean[];                 // 16 parcels 4x4, index = py*4+px
@@ -57,6 +74,8 @@ export interface GameState {
   trophies: Trophy[];
   ownedGear: string[];                // GEAR keys
   competition: { year: number; season: Season; done: boolean } | null; // this season's competition, once started
+  // v4
+  workers: Worker[];
 }
 export type Reason = 'no-money' | 'locked' | 'out-of-season' | 'occupied' | 'not-ready' | 'full'
   | 'invalid' | 'sick' | 'young' | 'no-item';

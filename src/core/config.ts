@@ -1,5 +1,5 @@
 import type {
-  BreedId, BuildingKind, CropId, GearSlot, ItemId, ProcessorKind, ProductId, RosetteColor, Season, SpeciesId, WeatherKind,
+  BreedId, BuildingKind, CropId, GearSlot, ItemId, ProcessorKind, ProductId, RosetteColor, Season, SpeciesId, WeatherKind, WorkerLook,
 } from './types';
 
 export const MAP_SIZE = 16;
@@ -67,6 +67,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   dairy: { level: 13, cost: 1200, cap: 0, capUp: 0, feeds: [] },
   // v3 (spec 4.3): riding arena, one per farm, no animals, no trough (spec 4.3)
   arena: { level: 5, cost: 600, cap: 0, capUp: 0, feeds: [] },
+  // v3b: barracks for hired workers, one per farm, no animals, no trough
+  barracks: { level: 8, cost: 1000, cap: 0, capUp: 0, feeds: [] },
 };
 /** Processors (mill, dairy) cannot be upgraded, so they have no cost entry. */
 export const UPGRADE: { level: number; cost: Partial<Record<BuildingKind, number>> } = {
@@ -188,3 +190,23 @@ export const HORSE_NAMES: string[] = [
   'Karmel', 'Zefir', 'Biszkopt', 'Dama', 'Hetman', 'Jagoda', 'Promyk', 'Sasanka', 'Orlik', 'Bajka',
   'Rumianek', 'Kropka', 'Czekolada', 'Diament', 'Wierzba', 'Księżniczka', 'Lotos', 'Śliwka', 'Grafit', 'Iskierka',
 ];
+
+// ---- v3b (spec 2026-12-18) ----
+
+/** One game year = 4 seasons with their transitions; a worker's contract lasts a year. */
+export const YEAR_MS = 4 * (SEASON_MS + TRANSITION_MS);
+
+/** Workers (spec 2-4): wage per hire/renewal; slots by level; rounds and walking speed in game time. */
+export const WORKERS = {
+  wage: 1000,
+  slots: [{ level: 8, n: 1 }, { level: 11, n: 2 }, { level: 14, n: 3 }],
+  farmerFields: 6, animalsRoundMs: 45_000, millerRoundMs: 30_000, farmerStepMs: 8_000,
+  speedTilesPerMs: 0.0015, workMs: 1_500, candidates: 3,
+};
+
+/** Name suggestions for workers; each fits HORSE_NAME_MAX. */
+export const WORKER_NAMES: string[] = [
+  'Stasia', 'Bolek', 'Zosia', 'Franek', 'Hela', 'Józek', 'Marta', 'Tadek', 'Basia', 'Antek',
+  'Krysia', 'Wojtek', 'Irena', 'Staszek', 'Ela', 'Leszek', 'Gienek', 'Wanda', 'Rysiek', 'Genia',
+];
+export const WORKER_LOOKS: WorkerLook[] = ['hat', 'scarf', 'cap', 'beret'];

@@ -17,6 +17,7 @@ const BUILDING: Record<BuildingKind, string> = {
   coop: 'Kurnik', barn: 'Obórka', stable: 'Stajnia',
   pen: 'Owczarnia', mill: 'Młyn', dairy: 'Mleczarnia',
   arena: 'Ujeżdżalnia',
+  barracks: 'Baraki', // v3b: Task 4/5/6 (final copy and UI)
 };
 
 const SEASON: Record<Season, string> = { spring: 'Wiosna', summer: 'Lato', autumn: 'Jesień', winter: 'Zima' };

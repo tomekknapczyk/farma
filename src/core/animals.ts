@@ -22,7 +22,9 @@ export function buildBuilding(s: GameState, ctx: Ctx, kind: BuildingKind, x: num
   const d = BUILDINGS[kind];
   if (!d) return { ok: false, reason: 'invalid' };
   if (!isUnlocked(s, { building: kind })) return { ok: false, reason: 'locked' };
-  if (kind === 'arena' && s.buildings.some((v) => v.kind === 'arena')) return { ok: false, reason: 'invalid' }; // one per farm
+  if ((kind === 'arena' || kind === 'barracks') && s.buildings.some((v) => v.kind === kind)) {
+    return { ok: false, reason: 'invalid' }; // one per farm
+  }
   if (!canPlace(s, x, y, 2, 2)) return { ok: false, reason: 'occupied' };
   if (!spend(s, d.cost)) return { ok: false, reason: 'no-money' };
   const b: Building = { id: newId(s, 'b'), kind, x, y, upgraded: false, trough: 0 };
