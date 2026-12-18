@@ -40,6 +40,18 @@ describe('cleanName', () => {
     expect(cleanName('Is\u0000kr\na\u007f', 'X')).toBe('Iskra');
     expect(cleanName('\u0001\u0002', 'Y')).toBe('Y');
   });
+  it('removes zero-width and bidi control characters; a name of only those falls back', () => {
+    expect(cleanName('Is\u200bkra', 'X')).toBe('Iskra');
+    expect(cleanName('\u202eIskra\u202c', 'X')).toBe('Iskra');
+    expect(cleanName('\u2066Burza\u2069\ufeff', 'X')).toBe('Burza');
+    expect(cleanName('\u200e\u200f', 'Y')).toBe('Y');
+    expect(cleanName(' \u200b \ufeff ', 'Y')).toBe('Y');
+    expect(cleanName('\u202a\u202b\u202d\u2067\u2068', 'Y')).toBe('Y');
+    expect(cleanName('\u200d', 'Y')).toBe('Y'); // a lone ZWJ is not a name
+    expect(cleanName('\u200dIskra\u200d', 'X')).toBe('Iskra');
+    // a ZWJ inside an emoji family is part of the cluster and is kept
+    expect(cleanName('👨‍👩‍👧', 'X')).toBe('👨‍👩‍👧');
+  });
 });
 
 describe('suggestName', () => {

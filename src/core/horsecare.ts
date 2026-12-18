@@ -3,13 +3,23 @@ import { addXp } from './economy';
 import { nameChars } from './state';
 import type { ActionResult, Animal, Ctx, GameState, Rng } from './types';
 
-/** Trims, strips control characters, cuts at HORSE_NAME_MAX grapheme clusters; empty -> fallback. */
+/** Control, zero-width (except ZWJ) and bidi control characters: never part of a name. */
+// eslint-disable-next-line no-control-regex
+const NAME_STRIP = /[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+/** ZWJ (U+200D) joins emoji (👨‍👩‍👧) so it stays inside a name, but not at its ends. */
+const EDGE_ZWJ = /^[\s\u200d]+|[\s\u200d]+$/g;
+/** Nothing visible left: only spaces, ZWJ and variation selectors. */
+const INVISIBLE_ONLY = /^[\s\u200d\ufe0e\ufe0f]*$/;
+
+/**
+ * Trims, strips control, zero-width and bidi control characters, cuts at HORSE_NAME_MAX grapheme clusters;
+ * empty (or nothing visible) -> fallback.
+ */
 export function cleanName(raw: string, fallback: string): string {
-  // eslint-disable-next-line no-control-regex
-  const t = raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim();
+  const t = raw.replace(NAME_STRIP, '').replace(EDGE_ZWJ, '');
   const chars = nameChars(t);
-  const cut = (chars.length > HORSE_NAME_MAX ? chars.slice(0, HORSE_NAME_MAX).join('') : t).trim();
-  return cut === '' ? fallback : cut;
+  const cut = (chars.length > HORSE_NAME_MAX ? chars.slice(0, HORSE_NAME_MAX).join('') : t).replace(EDGE_ZWJ, '');
+  return INVISIBLE_ONLY.test(cut) ? fallback : cut;
 }
 
 /** A listed name no horse uses (uniformly via one rng draw); any listed name if all are taken. */
