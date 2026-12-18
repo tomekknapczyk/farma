@@ -134,4 +134,14 @@ export const T = {
   safetyNet: 'Prezent: nasiona',
   safetyNetWinter: 'Prezent: pszenica i monety',
   gainXp: (n: number) => `+${n} XP`,
+
+  // jump mini-game (spec 4.3)
+  jump: {
+    start: 'Stuknij, aby ruszyć',
+    hint: 'Stuknij = skok',
+    exit: 'Wyjdź',
+    next: 'Dalej',
+    result: (clean: number, of: number) => `Czyste skoki: ${clean}/${of}`,
+    progress: (n: number, of: number) => `${n}/${of}`,
+  },
 };

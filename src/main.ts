@@ -3,6 +3,8 @@ import { createMusic, loadMusicPref } from './audio/music';
 import { getSeasonInfo } from './core/seasons';
 import { GameController } from './game/controller';
 import { FarmScene } from './game/FarmScene';
+import { idealTakeoffX } from './game/jump/physics';
+import { JUMP_SCENE, JumpScene, launchJump, type JumpMode } from './game/JumpScene';
 import { openStore } from './game/storage';
 import { T } from './ui/copy';
 import { setUiRoot } from './ui/dom';
@@ -57,6 +59,21 @@ function mountUi(scene: FarmScene): void {
   mountLevelUp(scene);
   if (!persistent) showToast(T.noSave, 'error'); // progress lives only until the page closes
   if (controller.readOnly) showToast(T.updateGame, 'error'); // save is from a newer version: nothing is written
-  if (params.debug) (window as unknown as { __farma: unknown }).__farma = { controller, scene, game, music };
+  if (params.debug) {
+    // debug only: open the jump mini-game for a horse (first adult horse by default); results land in lastJump
+    const dbg: Record<string, unknown> = { controller, scene, game, music, idealTakeoffX };
+    dbg.jump = (horseId?: string, mode: JumpMode = 'training', seed?: number) => {
+      const id = horseId ?? controller.state.animals.find((a) => a.species === 'horse' && a.youngMsLeft <= 0)?.id ?? '';
+      dbg.lastJump = null;
+      launchJump(scene, {
+        horseId: id, mode, seed,
+        onFinish: (clean) => { dbg.lastJump = { finished: true, clean }; },
+        onCancel: () => { dbg.lastJump = { finished: false }; },
+      });
+    };
+    dbg.jumpScene = () => game.scene.getScene(JUMP_SCENE);
+    (window as unknown as { __farma: unknown }).__farma = dbg;
+  }
 }
 game.scene.add('farm', FarmScene, true, { controller, onReady: mountUi });
+game.scene.add(JUMP_SCENE, new JumpScene(controller), false);

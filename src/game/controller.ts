@@ -22,6 +22,8 @@ export class GameController {
   readonly readOnly: boolean;
   /** Bumped whenever the whole state is swapped (import, new game): ids are reused across states. */
   generation = 0;
+  /** A full-screen mini-game (JumpScene) is open: the farm stands still (spec 4.3), step() is a no-op. */
+  paused = false;
   private subs = new Set<() => void>();
   private sinceSave = 0;
   private sinceNotify = 0;
@@ -63,7 +65,7 @@ export class GameController {
   }
 
   step(realDtMs: number): void {
-    if (this.hidden) return;
+    if (this.hidden || this.paused) return;
     if (this.skipNext) { this.skipNext = false; return; }
     if (!Number.isFinite(realDtMs) || realDtMs <= 0) return;
     realDtMs = Math.min(realDtMs, MAX_DT_MS);

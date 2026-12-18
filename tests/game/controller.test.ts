@@ -52,6 +52,17 @@ describe('GameController', () => {
     c.dispose();
   });
 
+  it('paused (mini-game open): step does not advance farm time; resumes when unpaused', () => {
+    const c = new GameController(fakeStore(), opts());
+    const t0 = c.state.timeMs;
+    c.paused = true;
+    c.step(1000);
+    expect(c.state.timeMs).toBe(t0);
+    c.paused = false;
+    c.step(1000);
+    expect(c.state.timeMs).toBe(t0 + 1000);
+  });
+
   it('autosaves after 5 s of real time', () => {
     const st = fakeStore();
     const c = new GameController(st, opts());
