@@ -235,6 +235,8 @@ export const T = {
     done: 'Gotowe',
     taken: (name: string) => `Tu pracuje ${name}`,
     worksHere: (name: string) => `Pracuje tu: ${name}`,
+    /** one of several buildings of a kind: „Kurnik 2” */
+    nth: (name: string, n: number) => `${name} ${n}`,
     need: {
       feed: 'Brak paszy', input: 'Brak wsadu', coins: 'Brak monet', sick: 'Chore zwierzę', sleep: 'Odpoczywa',
       contract: 'Koniec umowy',

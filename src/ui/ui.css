@@ -532,6 +532,7 @@ input.name-input {
 .actions.jobs .btn .btn-icon { width: 48px; height: 48px; }
 .btn.job-target { min-width: 112px; min-height: 96px; }
 .btn.job-target .btn-sub { font-size: 16px; }
+.btn.job-target .count-icon { width: 20px; height: 20px; object-fit: contain; }
 .btn.job-crop .season-mark { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; }
 .btn.works-here { align-self: flex-start; }
 .btn.works-here .btn-icon { width: 30px; height: 40px; }

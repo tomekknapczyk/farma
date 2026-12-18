@@ -3,9 +3,11 @@
  * „Zostań na rok” / „Do widzenia” when a contract is over), the worker panel (3 job buttons -> a building from
  * the list, or for the farmer a crop and then fields picked on the map) and the „Pracuje tu” row for building panels.
  */
-import { CROPS, SEASON_MS, TRANSITION_MS, WORKERS } from '../core/config';
+import { CROPS, SEASON_MS, SPECIES, TRANSITION_MS, WORKERS } from '../core/config';
 import { getSeasonInfo } from '../core/seasons';
-import type { ActionResult, BuildingKind, CropId, GameState, Worker, WorkerCandidate, WorkerJob, WorkerNeed } from '../core/types';
+import type {
+  ActionResult, Building, BuildingKind, CropId, GameState, SpeciesId, Worker, WorkerCandidate, WorkerJob, WorkerNeed,
+} from '../core/types';
 import {
   assignJob, contractLeftMs, dismissWorker, hireCandidates, hireWorker, renewWorker, workerAt, workerSlots,
 } from '../core/workers';
@@ -33,6 +35,12 @@ export function seasonsLeft(s: GameState, w: Worker): number {
 
 const over = (s: GameState, w: Worker) => s.timeMs >= w.contractUntilMs;
 
+/** Building name, with its ordinal (creation order) when the farm has several of that kind: „Kurnik 2”. */
+export function buildingName(s: GameState, b: Building): string {
+  const same = s.buildings.filter((v) => v.kind === b.kind);
+  return same.length > 1 ? T.worker.nth(T.building[b.kind], same.indexOf(b) + 1) : T.building[b.kind];
+}
+
 /** The job's icon and target: building name, or the farmer's crop with the number of fields. */
 function jobLine(s: GameState, w: Worker): HTMLElement {
   const j = w.job;
@@ -42,7 +50,7 @@ function jobLine(s: GameState, w: Worker): HTMLElement {
       el('span', '', `${T.crop[j.crop]} ${T.times(j.fieldIds.length)}`));
   }
   const b = s.buildings.find((v) => v.id === j.buildingId);
-  return el('div', 'worker-job', icon(`icon-job-${j.kind}`, 'job-icon'), el('span', '', b ? T.building[b.kind] : ''));
+  return el('div', 'worker-job', icon(`icon-job-${j.kind}`, 'job-icon'), el('span', '', b ? buildingName(s, b) : ''));
 }
 
 /**
@@ -167,7 +175,7 @@ export function openWorkerPanel(controller: GameController, scene: FarmScene, wo
     if (!w) return 'gone';
     const season = getSeasonInfo(s.timeMs).season;
     return JSON.stringify([mode, asking, w.job, w.need, seasonsLeft(s, w), s.level, s.coins < WORKERS.wage, season,
-      s.buildings.map((b) => [b.id, b.kind]), workersKey(s)]);
+      s.buildings.map((b) => [b.id, b.kind]), s.animals.map((a) => a.buildingId), workersKey(s)]);
   };
   const assign = (job: WorkerJob | null) => {
     if (reportJob(controller.act(assignJob, workerId, job))) { mode = null; showToast(T.super, 'good'); view.refresh(); }
@@ -227,11 +235,17 @@ function buildingChooser(s: GameState, w: Worker, kind: Exclude<JobKind, 'farmer
   for (const b of list) {
     const other = workerAt(s, b.id);
     const taken = other !== undefined && other.id !== w.id;
-    row.append(btn({
-      icon: `bld-${b.kind}`, label: T.building[b.kind], sub: taken ? other.name : undefined,
+    const target = btn({
+      icon: `bld-${b.kind}`, label: buildingName(s, b), sub: taken ? other.name : undefined,
       cls: 'wide-icon job-target', disabled: taken, active: other?.id === w.id,
       onTap: () => assign({ kind, buildingId: b.id }),
-    }));
+    });
+    const species = (Object.keys(SPECIES) as SpeciesId[]).find((k) => SPECIES[k].building === b.kind);
+    if (species) {
+      const n = s.animals.filter((a) => a.buildingId === b.id).length;
+      target.append(el('span', 'btn-sub job-count', icon(species, 'count-icon'), String(n)));
+    }
+    row.append(target);
   }
   return row;
 }

@@ -142,6 +142,30 @@ describe('barracks panel', () => {
     t.c.dispose();
   });
 
+  it('several coops are told apart: ordinal + animal count in the job list, same ordinal on the worker card', () => {
+    const t = setup();
+    t.c.state.buildings.push({ id: 'co2', kind: 'coop', x: 2, y: 2, upgraded: false, trough: 0 });
+    const hen = (id: string, buildingId: string) => ({
+      id, species: 'chicken' as const, breed: null, buildingId, youngMsLeft: 0, sick: false, cycleMs: 0,
+      productReady: false, treat: false, bornOnFarm: false,
+    });
+    t.c.state.animals.push(hen('a1', 'co'), hen('a2', 'co2'), hen('a3', 'co2'), hen('a4', 'co2'));
+    t.addWorker();
+    openWorkerPanel(t.c, t.scene, 'w1');
+    t.tap('Opiekun');
+    const targets = t.all('.btn.job-target');
+    expect(targets.map((b) => b.querySelector('.btn-label')!.textContent)).toEqual(['Kurnik 1', 'Kurnik 2']);
+    expect(targets.map((b) => b.querySelector('.job-count')!.textContent)).toEqual(['1', '3']);
+    expect(targets[1].querySelector('.job-count img')).not.toBeNull();
+    targets[1].click();
+    expect(t.c.state.workers[0].job).toEqual({ kind: 'animals', buildingId: 'co2' });
+    expect(t.q('.worker-top .worker-job')!.textContent).toBe('Kurnik 2');
+    t.tap('Młynarz');
+    expect(t.q('.btn.job-target .btn-label')!.textContent).toBe('Młyn'); // only one mill: no ordinal
+    expect(t.q('.btn.job-target .job-count')).toBeNull(); // no animals in a mill
+    t.c.dispose();
+  });
+
   it('a building taken by another worker is greyed with their name', () => {
     const t = setup();
     t.addWorker({ name: 'Bartek', job: { kind: 'miller', buildingId: 'mi' } });
