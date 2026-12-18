@@ -12,6 +12,7 @@ import { T } from '../ui/copy';
 import type { GameController } from './controller';
 import { TREATS_SCENE, type TrainingData } from './launch';
 import { BG, COL, HorseRig, MiniGameScene, VIEW_W, type ResultCard } from './sceneKit';
+import { zoomFor } from './train/view';
 import { createTreats, stepTreats, TREATS, type Treats } from './train/treats';
 
 /** Field width bounds (world px); the field is as wide as the screen shows at the usual zoom. */
@@ -76,8 +77,7 @@ export class TreatsScene extends MiniGameScene<TrainingData> {
   protected buildGame(horse: Animal, stars: number, seed: number): void {
     // the field: what the screen shows at the usual zoom (so the whole field is always in view)
     const w = this.scale.width;
-    const raw = Math.min(this.scale.height / BG.h, w / VIEW_W);
-    const zoom = raw >= 3 ? Math.floor(raw) : Math.max(1, raw);
+    const zoom = zoomFor(w, this.scale.height, VIEW_W);
     this.fieldW = Math.max(FIELD_MIN, Math.min(FIELD_MAX, Math.floor(w / zoom) - 4));
     const game = createTreats({ stars, seed, width: this.fieldW });
     this.round = game;

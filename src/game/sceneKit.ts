@@ -24,6 +24,7 @@ import { JumpSession, TapArm, type JumpOutcome } from './jump/session';
 import type { MiniGameData } from './launch';
 import { gearLayers } from './render/animalArt';
 import type { TrainingKind } from './train/progress';
+import { zoomFor } from './train/view';
 
 export const BG = SIDE_VIEW.bg;
 export const HORSE = SIDE_VIEW.horse;
@@ -285,9 +286,7 @@ export abstract class MiniGameScene<D extends MiniGameData = MiniGameData> exten
     if (!this.built) return;
     const w = this.scale.width;
     const h = this.scale.height;
-    const raw = Math.min(h / BG.h, w / this.viewWidth());
-    // whole-pixel zoom when large enough (crisper pixel art), at least 1
-    const zoom = raw >= 3 ? Math.floor(raw) : Math.max(1, raw);
+    const zoom = zoomFor(w, h, this.viewWidth());
     this.zoom = zoom;
     this.cameras.main.setSize(w, h).setZoom(zoom);
     this.uiCam.setSize(w, h);
@@ -420,7 +419,7 @@ export abstract class MiniGameScene<D extends MiniGameData = MiniGameData> exten
     const points = trainingPoints(score, max);
     const horse = this.horse;
     const stars = horse ? starsOf({ ...horse, skill: (horse.skill ?? 0) + points }) : 0;
-    return { title: T.train.points(points, TRAINING.points), sub: T.train.result[kind](score, max), stars };
+    return { title: T.arena.trained(points, TRAINING.points), sub: T.train.result[kind](score, max), stars };
   }
 
   private onVisibility = (): void => {

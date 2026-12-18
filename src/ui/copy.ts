@@ -200,7 +200,7 @@ export const T = {
     missed: 'Przegapione zawody',
     nextSeason: 'Następne w kolejnej porze',
     last: (place: number, name: string, season: Season) => `Ostatnio: ${place}. miejsce — ${name} (${SEASON[season]})`,
-    /** toast after a training: points 0..of (spec 4.1) */
+    /** points 0..of after a training (spec 4.1): the toast and the result card */
     trained: (n: number, of: number) => `Punkty: ${n}/${of}`,
     /** the four trainings (spec 4.1), panel order */
     kinds: { jumps: 'Skoki', slalom: 'Slalom', cross: 'Cross', treats: 'Przysmaki' } as Record<TrainingKind, string>,
@@ -261,8 +261,6 @@ export const T = {
 
   // v3c trainings (spec 4.4–4.7): shared result card and the per-game lines
   train: {
-    /** result card of a training: points 0..of */
-    points: (n: number, of: number) => `Punkty: ${n}/${of}`,
     /** the raw result under the points */
     result: {
       jumps: (n: number, of: number) => `Czyste skoki: ${n}/${of}`,

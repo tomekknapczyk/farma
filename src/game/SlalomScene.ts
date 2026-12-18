@@ -14,6 +14,7 @@ import { SLALOM_SCENE, type TrainingData } from './launch';
 import { BG, COL, HORSE_SCREEN_X, HorseRig, MiniGameScene, type ResultCard } from './sceneKit';
 import { trainingParams } from './train/progress';
 import { createSlalom, stepSlalom, type Lane, type Slalom } from './train/slalom';
+import { slalomLaneAt, slalomSplitY } from './train/view';
 
 const LAY = SIDE_VIEW.slalom;
 /** A wrong-side flag sways this long, swapping frames every WOBBLE_STEP_MS. */
@@ -30,6 +31,9 @@ export class SlalomScene extends MiniGameScene<TrainingData> {
   private flagWobbleKeys: string[] = [];
   /** run.timeMs when a flag was passed on the wrong side (-1 = not, or done swaying). */
   private wobbleAt: number[] = [];
+  /** Wobble frame shown per flag (change-guarded: no texture swap unless the frame changes). */
+  private wobbleShown: boolean[] = [];
+  private horseDepth = -1;
   private shownNext = -1;
   private shownOk = -1;
   private farHint!: Phaser.GameObjects.Text;
@@ -50,6 +54,8 @@ export class SlalomScene extends MiniGameScene<TrainingData> {
     this.flagKeys = [];
     this.flagWobbleKeys = [];
     this.wobbleAt = [];
+    this.wobbleShown = [];
+    this.horseDepth = -1;
     this.shownNext = -1;
     this.shownOk = -1;
   }
@@ -62,6 +68,7 @@ export class SlalomScene extends MiniGameScene<TrainingData> {
       this.flagKeys[i] = SIDE_VIEW.flag.key(f.side);
       this.flagWobbleKeys[i] = SIDE_VIEW.flag.key(f.side, true);
       this.wobbleAt[i] = -1;
+      this.wobbleShown[i] = false;
       const img = this.add.image(f.x, LAY.flagGroundY, this.flagKeys[i]).setOrigin(0.5, 1).setDepth(2);
       this.flagImgs[i] = img;
       this.world.push(img);
@@ -75,11 +82,10 @@ export class SlalomScene extends MiniGameScene<TrainingData> {
   }
 
   protected layoutExtra(w: number, h: number): void {
-    const z = this.zoom;
-    // above the band's sky and below the horse's near lane, in screen px around the world band's centre
-    const mid = h / 2;
-    this.farHint.setPosition(w * 0.72, mid - BG.h * z * 0.12);
-    this.nearHint.setPosition(w * 0.72, Math.min(h - 40, mid + BG.h * z * 0.42));
+    // the tap split lies midway between the lanes: ▲ well above it (in the sky), ▼ below the near lane
+    const split = slalomSplitY(h, this.zoom);
+    this.farHint.setPosition(w * 0.72, h / 2 - BG.h * this.zoom * 0.12);
+    this.nearHint.setPosition(w * 0.72, Math.min(h - 32, split + 12 * this.zoom + 24));
   }
 
   protected runHint(): string { return T.train.slalomHint; }
@@ -109,7 +115,7 @@ export class SlalomScene extends MiniGameScene<TrainingData> {
   }
 
   protected onFieldDown(p: Phaser.Input.Pointer): void {
-    this.steer(p.y < this.scale.height / 2 ? 'far' : 'near');
+    this.steer(slalomLaneAt(p.y, this.scale.height, this.zoom));
   }
 
   protected onKey(key: 'up' | 'down'): void { this.steer(key === 'up' ? 'far' : 'near'); }
@@ -123,17 +129,19 @@ export class SlalomScene extends MiniGameScene<TrainingData> {
     const frame = this.phase === 'run' ? HorseRig.frameAt(run.x, run.speed) : 0;
     this.rig.place(run.x, Math.round(bottom), 0, frame);
     // far lane behind the flags, near lane in front
-    this.rig.box.setDepth(run.lane >= 0.5 ? 1 : 3);
+    // (change-guarded: Phaser re-sorts the display list on every setDepth)
+    const depth = run.lane >= 0.5 ? 1 : 3;
+    if (depth !== this.horseDepth) { this.horseDepth = depth; this.rig.box.setDepth(depth); }
 
     for (let i = 0; i < this.wobbleAt.length; i++) {
       const t0 = this.wobbleAt[i];
       if (t0 < 0) continue;
       const age = run.timeMs - t0;
-      if (age >= WOBBLE_MS) {
-        this.wobbleAt[i] = -1;
-        this.flagImgs[i].setTexture(this.flagKeys[i]);
-      } else {
-        this.flagImgs[i].setTexture(Math.floor(age / WOBBLE_STEP_MS) % 2 === 0 ? this.flagWobbleKeys[i] : this.flagKeys[i]);
+      if (age >= WOBBLE_MS) this.wobbleAt[i] = -1;
+      const lean = age < WOBBLE_MS && Math.floor(age / WOBBLE_STEP_MS) % 2 === 0;
+      if (lean !== this.wobbleShown[i]) {
+        this.wobbleShown[i] = lean;
+        this.flagImgs[i].setTexture(lean ? this.flagWobbleKeys[i] : this.flagKeys[i]);
       }
     }
     if (run.ok !== this.shownOk) {
