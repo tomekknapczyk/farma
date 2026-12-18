@@ -81,6 +81,14 @@ describe('walking', () => {
     run(s, ctx(), 5000);
     expect([w.x, w.y, w.need]).toEqual([5, 6, null]);
   });
+  it('a worker without a job whose contract ended goes home with the "?" bubble', () => {
+    const s = farm();
+    const w = hire(s, null);
+    w.x = 9; w.y = 9;
+    w.contractUntilMs = s.timeMs;
+    run(s, ctx(), 5000);
+    expect([w.x, w.y, w.need]).toEqual([5, 6, 'contract']);
+  });
 });
 
 describe('animal keeper', () => {

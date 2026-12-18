@@ -25,7 +25,11 @@ export function barracksOf(s: GameState): Building | undefined {
 /** The tile in front of the barracks, where workers start and go to sleep (kept on the map). */
 export function homeSpot(s: GameState): { x: number; y: number } {
   const b = barracksOf(s);
-  if (!b) return { x: 0, y: 0 };
+  return b ? homeSpotOf(b) : { x: 0, y: 0 };
+}
+
+/** homeSpot for a given barracks position (also used by the save repair, which has no GameState yet). */
+export function homeSpotOf(b: { x: number; y: number }): { x: number; y: number } {
   return { x: Math.min(MAP_SIZE - 1, b.x + 1), y: Math.min(MAP_SIZE - 1, b.y + 2) };
 }
 
@@ -157,8 +161,9 @@ export function updateWorkers(s: GameState, ctx: Ctx, dt: number): void {
   for (const w of s.workers) {
     if (w.job && !jobStillValid(s, w.job)) w.job = null;
     const job = w.job;
-    if (s.timeMs >= w.contractUntilMs || !job) {
-      goHome(s, w, job ? 'contract' : null);
+    const expired = s.timeMs >= w.contractUntilMs;
+    if (expired || !job) {
+      goHome(s, w, expired ? 'contract' : null);
       walk(w, dt);
       continue;
     }
@@ -171,6 +176,8 @@ export function updateWorkers(s: GameState, ctx: Ctx, dt: number): void {
 /** The job's building / fields still exist (a loaded copy may have lost them). Two workers on one target are tolerated. */
 function jobStillValid(s: GameState, job: WorkerJob): boolean {
   if (job.kind === 'farmer') {
+    // Unlike the load-time repairJob (which filters out missing fields), any missing field drops the whole job:
+    // no in-game action removes a field, and imported saves always go through repairJob first.
     return Object.hasOwn(CROPS, job.crop) && Array.isArray(job.fieldIds)
       && job.fieldIds.every((id) => s.fields.some((f) => f.id === id));
   }

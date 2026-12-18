@@ -5,6 +5,7 @@ import {
 import { normalizeProgress } from './economy';
 import { createInitialState, defaultHorseName, defaultWorkerName, emptyOutfit, newHorseFields } from './state';
 import type { GameState } from './types';
+import { homeSpotOf } from './workers';
 
 export const SAVE_KEY = 'farma.save.v1';
 export const CORRUPT_KEY = 'farma.save.corrupt';
@@ -211,7 +212,7 @@ function repairJob(j: unknown, o: Record<string, unknown>): unknown {
 function repairWorkers(o: Record<string, unknown>, takenIds: Set<string>): void {
   if (!Array.isArray(o.workers)) { o.workers = []; return; }
   const barracks = (o.buildings as { kind: string; x: number; y: number }[]).find((b) => b.kind === 'barracks');
-  const home = barracks ? { x: barracks.x + 1, y: barracks.y + 1 } : { x: 0, y: 0 };
+  const home = barracks ? homeSpotOf(barracks) : { x: 0, y: 0 };
   const kept: Record<string, unknown>[] = [];
   for (const w of o.workers as unknown[]) {
     if (!isObj(w) || !isStr(w.id) || takenIds.has(w.id)) continue;

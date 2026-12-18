@@ -394,7 +394,7 @@ describe('v4 workers', () => {
     expect(u.workers.map((w) => w.job)).toEqual([null, null]);
   });
 
-  it('position off the map or not finite -> middle of the barracks; target follows; numbers -> timeMs; bad need -> null', () => {
+  it('position off the map or not finite -> home spot in front of the barracks; target follows; numbers -> timeMs; bad need -> null', () => {
     const o = JSON.parse(serialize(workerSave()));
     o.timeMs = 777;
     o.workers[0].x = 99; o.workers[0].y = null;
@@ -402,7 +402,7 @@ describe('v4 workers', () => {
     o.workers[1].tx = -3;
     const s = deserialize(JSON.stringify(o))!;
     const [a, b] = s.workers;
-    expect({ x: a.x, y: a.y }).toEqual({ x: 5, y: 5 });
+    expect({ x: a.x, y: a.y }).toEqual({ x: 5, y: 6 });
     expect(a.contractUntilMs).toBe(777);
     expect(a.nextActMs).toBe(777);
     expect(a.need).toBeNull();
