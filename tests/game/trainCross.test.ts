@@ -166,6 +166,28 @@ describe('cross-country', () => {
     }
   });
 
+  it('spam tap on a single log/ditch: a stray 2nd tap 300 ms after the take-off does not re-jump on landing', () => {
+    for (const stars of [0, 5]) {
+      for (const kind of ['log', 'ditch'] as const) {
+        const seed = findSeed((r) => r.bars.some((b, i) => i > 0 && i < r.bars.length - 1 && b.kind === kind), stars);
+        const run = make(stars, seed);
+        const bi = run.bars.findIndex((b, i) => i > 0 && i < run.bars.length - 1 && b.kind === kind);
+        const airMs = jumpParams(stars).airMs;
+        let next = 0, t1 = -1, stray = false, groundAfter = false;
+        while (!run.finished) {
+          let press = false;
+          if (next < run.bars.length && run.x >= idealCrossTakeoffX(run, next)) { press = true; if (next === bi) t1 = run.timeMs; next++; }
+          else if (t1 >= 0 && !stray && run.timeMs >= t1 + 300) { press = true; stray = true; }
+          stepCross(run, 1, press);
+          if (t1 >= 0 && run.timeMs >= t1 + airMs + 50 && run.timeMs < t1 + airMs + 60 && run.onGround) groundAfter = true;
+        }
+        expect(stray).toBe(true);
+        expect(groundAfter).toBe(true); // landed and stayed down
+        expect(run.clean).toBe(run.max); // the next obstacles are still cleared by the ideal bot
+      }
+    }
+  });
+
   it('gaps are fair: after a landing there is at least the reaction time before the next take-off (except inside a double)', () => {
     for (let seed = 0; seed < 200; seed++) {
       for (const stars of [0, 5]) {

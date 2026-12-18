@@ -144,20 +144,26 @@ export function stepRun(run: Run, dtMs: number, jumpPressed: boolean): void {
 
 /**
  * A tap: take off from the ground, or in the air keep the press for `bufferMs` (jumps again on landing).
- * The jumps and the competition use JUMP.bufferMs; cross-country keeps a press for the whole jump (CROSS).
+ * The jumps and the competition use JUMP.bufferMs; cross-country keeps a press for the whole jump over a double's
+ * 1st log (CROSS). Returns true when the horse took off.
  */
-export function pressJump(j: Jumper, bufferMs: number = JUMP.bufferMs): void {
+export function pressJump(j: Jumper, bufferMs: number = JUMP.bufferMs): boolean {
   if (j.onGround) {
     j.onGround = false;
     j.vy = j.v0;
     j.bufferMs = 0;
-  } else {
-    j.bufferMs = bufferMs;
+    return true;
   }
+  j.bufferMs = bufferMs;
+  return false;
 }
 
-/** One physics substep (ms <= JUMP.substepMs): run right at `speed` px/s, fly, land (or bounce off a buffered press). */
-export function substepJumper(j: Jumper, ms: number, speed: number): void {
+/**
+ * One physics substep (ms <= JUMP.substepMs): run right at `speed` px/s, fly, land (or bounce off a buffered press).
+ * Returns true when a buffered press took the horse off again at landing.
+ */
+export function substepJumper(j: Jumper, ms: number, speed: number): boolean {
+  let again = false;
   const t = ms / 1000;
   j.timeMs += ms;
   j.x += speed * t;
@@ -166,11 +172,12 @@ export function substepJumper(j: Jumper, ms: number, speed: number): void {
     j.vy -= j.g * t;
     if (j.horseY <= 0) {
       j.horseY = 0;
-      if (j.bufferMs > 0) { j.vy = j.v0; j.bufferMs = 0; } // buffered press: off again at once
+      if (j.bufferMs > 0) { j.vy = j.v0; j.bufferMs = 0; again = true; } // buffered press: off again at once
       else { j.vy = 0; j.onGround = true; }
     }
   }
   if (j.bufferMs > 0) j.bufferMs = Math.max(0, j.bufferMs - ms);
+  return again;
 }
 
 /**

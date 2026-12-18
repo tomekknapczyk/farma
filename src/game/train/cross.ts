@@ -5,8 +5,8 @@
  * terrain obstacles:
  * - log: a plain jump (the body must clear it, like a rail);
  * - ditch: water, wider than a log (take off earlier); the hooves must not touch the water;
- * - double: two logs one jump-length apart: a 2nd tap any time during the 1st jump (kept for the whole jump,
- *   CROSS.airPressBufferMs) jumps again on landing, so a quick tap-tap clears both; a tap after the landing works
+ * - double: two logs one jump-length apart: a 2nd tap any time during the jump over the 1st log (kept for the
+ *   whole jump, CROSS.airPressBufferMs; elsewhere the usual 120 ms) jumps again on landing, so a quick tap-tap clears both; a tap after the landing works
  *   too. Clean only if both logs are clear;
  * - hill: no jump; the horse slows uphill and speeds up downhill and the terrain rises (terrainAt). Never counts.
  * Score: clean jumpable obstacles; max = their number (= trainingParams('cross', stars).count).
@@ -35,8 +35,9 @@ export const CROSS = {
    */
   doubleDelayS: 0,
   /**
-   * A tap in the air is kept this long (ms) and jumps on landing: longer than any jump (5 stars: 1450 ms), so a child's
-   * quick tap-tap on a double always works. The jumps and the competition keep JUMP.bufferMs (120 ms).
+   * During the jump over a double's 1st log a tap is kept this long (ms) and jumps on landing: longer than any jump
+   * (5 stars: 1450 ms), so a child's quick tap-tap on a double always works. Every other jump (single logs and
+   * ditches, the 2nd log; the jumps and the competition) keeps JUMP.bufferMs (120 ms), so spam taps never re-jump.
    */
   airPressBufferMs: 1500,
   /** A hill starts at least this long after the ideal landing of the jump before it (s). */
@@ -92,6 +93,8 @@ export interface Cross extends Jumper {
   readonly endX: number;
   /** Index of the first bar not yet passed. */
   next: number;
+  /** run.next at the last take-off: which bar the current (or last) jump is for. */
+  jumpFor: number;
 }
 
 function barSpec(kind: CrossBarKind): { l: number; r: number; height: number; lift: number } {
@@ -152,7 +155,7 @@ export function createCross(opts: { count: number; speed: number; stars: number;
     x: 0, horseY: 0, vy: 0, onGround: true, timeMs: 0, bufferMs: 0, v0: p.v0, g: p.g,
     obstacles, bars, clean: 0, max: opts.count, finished: false,
     speed, vx: speed, stars: opts.stars,
-    endX: (lastBar ? lastBar.x + lastBar.r : 0) + Math.round(speed * CROSS.runOutS), next: 0,
+    endX: (lastBar ? lastBar.x + lastBar.r : 0) + Math.round(speed * CROSS.runOutS), next: 0, jumpFor: -1,
   };
 }
 
@@ -175,17 +178,25 @@ function speedAt(run: Cross, x: number): number {
 /** Advances the run by dtMs; `jumpPressed` = a tap this step (jump, or in the air: jump again on landing). */
 export function stepCross(run: Cross, dtMs: number, jumpPressed: boolean): void {
   if (run.finished || !(dtMs > 0)) return;
-  if (jumpPressed) pressJump(run, CROSS.airPressBufferMs);
+  if (jumpPressed && pressJump(run, overDoubleFirst(run) ? CROSS.airPressBufferMs : JUMP.bufferMs)) run.jumpFor = run.next;
   let left = dtMs;
   while (left > 0 && !run.finished) {
     const ms = Math.min(left, JUMP.substepMs);
     left -= ms;
     run.vx = speedAt(run, run.x);
-    substepJumper(run, ms, run.vx);
+    if (substepJumper(run, ms, run.vx)) run.jumpFor = run.next;
     checkBar(run);
     for (const o of run.obstacles) if (o.kind === 'hill' && !o.passed && run.x >= o.x2) o.passed = true;
     if (run.x >= run.endX) run.finished = true;
   }
+}
+
+/** In the air on a jump taken for a double's 1st log (the tap-tap: a tap now waits for the landing). */
+function overDoubleFirst(run: Cross): boolean {
+  if (run.onGround) return false;
+  const b = run.bars[run.jumpFor];
+  const n = run.bars[run.jumpFor + 1];
+  return !!b && b.kind === 'double' && !!n && n.obstacle === b.obstacle;
 }
 
 function checkBar(run: Cross): void {
