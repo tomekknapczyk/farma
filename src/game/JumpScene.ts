@@ -288,15 +288,25 @@ export class JumpScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     if (this.closing || !this.run || this.hiddenPause) return;
+    try {
+      this.frame(delta);
+    } catch (e) {
+      console.error(e); // never leave the farm paused and hidden behind a broken run
+      try { this.close('cancel'); } catch { this.session?.shutdown(); }
+    }
+  }
+
+  private frame(delta: number): void {
     if (this.skipFrame) { this.skipFrame = false; return; }
     if (this.phase === 'done' && !this.nextLit && this.nextArm.enabled(this.time.now)) {
       this.nextLit = true;
       this.nextBtn.setAlpha(1);
     }
-    if (this.phase !== 'run') return;
-    stepRun(this.run, Math.min(delta, MAX_FRAME_MS), this.pending);
+    const run = this.run;
+    if (this.phase !== 'run' || !run) return;
+    stepRun(run, Math.min(delta, MAX_FRAME_MS), this.pending);
     this.pending = false;
-    if (this.run.finished) this.showResult(this.run);
+    if (run.finished) this.showResult(run);
     this.drawRun();
   }
 
